@@ -179,8 +179,9 @@ online-disputes
 | 1 | a name did not resolve |
 
 It reports and never repairs, and never infers a rename: it prints both schemas and lets you decide.
-Drift is usually silent at run time: after a renamed SQLite column, `catalog run` still exits 0 and
-returns live rows under the recorded column names, so a run that works proves nothing.
+Drift is usually silent at run time: `catalog run` applies the recorded column names to a live
+SQLite table by position and exits 0, so after a reorder each value comes back under another
+column's name. A run that works proves nothing; check sources first.
 `--json` gives a machine-readable verdict (`state`, `exit_code`, per-entry `leaves`), which suits CI
 after `dbt build` or any load job. Run it before trusting an entry you did not build.
 
