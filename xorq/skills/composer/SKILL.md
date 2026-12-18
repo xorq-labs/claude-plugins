@@ -62,6 +62,10 @@ xorq catalog join <left> <right> --left-on a --right-on b -a <alias>    # differ
 xorq catalog union <entry> <entry> [<entry> …] [--distinct] -a <alias>  # identical schemas
 ```
 
+Both refuse entries whose `requirements.txt` differ (*requirements.txt differs across entries*), such
+as a CSV ingested with `"xorq"` and a DuckDB table with `"xorq[duckdb]"`; the essentials' pitfall
+says how to avoid it.
+
 `--how` is `inner` (default), `left`, `right`, `outer`, `semi`, `anti` or `cross`; `--lname` /
 `--rname` rename clashing non-key columns. Shape the result further with `compose <alias> -c …`.
 Inputs on the same backend profile are rebound to one backend by default (`--no-rebind-backends`

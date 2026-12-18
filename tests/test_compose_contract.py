@@ -8,8 +8,8 @@ Pins:
                         "Composed from"
   - §B transforms    -> an expression over `xo.table(...)` catalogs as `unbound_expr` and
                         applies via `compose <src> <transform>`
-  - transform rule   -> a data-bearing (`source`) entry passed as a transform is silently
-                        accepted and contributes nothing (the pitfall the skill warns about)
+  - transform rule   -> a `source` entry passed as a transform is refused (*has no
+                        UnboundTable*); the base repeated as its own transform is a no-op
   - schema rule      -> a transform whose `schema_in` isn't covered by the source fails,
                         naming the offending column
   - `--dry-run`      -> previews without cataloguing (claim: compose otherwise ALWAYS catalogs)
@@ -116,11 +116,22 @@ def test_transform_entry_applies_to_compatible_source(xorq_bin: str, compose_cat
     assert rows and all(row["age"] >= 18 for row in rows), rows
 
 
-def test_data_bearing_transform_is_silently_accepted(xorq_bin: str, compose_cat: Path) -> None:
-    """Pitfall: transforms must be `unbound_expr` — but the CLI does NOT reject a data-bearing
-    (`source`) entry passed as a transform: it composes silently and the result is the source
-    unchanged. This pins the SILENCE (the reason the skill must warn); if xorq starts rejecting
-    it, the pitfall wording should flip to "rejected"."""
+def test_source_entry_as_transform_is_refused(xorq_bin: str, compose_cat: Path, tmp_path: Path) -> None:
+    """Pitfall: transforms must be `unbound_expr`. A different `source` entry passed as a
+    transform is refused with *has no UnboundTable* and catalogs nothing."""
+    txn = REPO / "tests" / "data" / "transactions.csv"
+    _build_add(xorq_bin, tmp_path, compose_cat, "txn",
+               f"import xorq.api as xo\nexpr = xo.deferred_read_csv({str(txn)!r})\n", "transactions")
+    r = _run(xorq_bin, "catalog", "-p", compose_cat, "compose", "customers", "transactions",
+             "-a", "bad-transform")
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "has no UnboundTable" in r.stdout + r.stderr
+    assert "bad-transform" not in _run(xorq_bin, "catalog", "-p", compose_cat, "list-aliases").stdout
+
+
+def test_base_repeated_as_transform_is_a_noop(xorq_bin: str, compose_cat: Path) -> None:
+    """The one exception the skill names: the base entry repeated as its own transform is
+    accepted and the result is the source unchanged."""
     r = _run(xorq_bin, "catalog", "-p", compose_cat, "compose", "customers", "customers",
              "-a", "noop-transform")
     assert r.returncode == 0, r.stdout + r.stderr

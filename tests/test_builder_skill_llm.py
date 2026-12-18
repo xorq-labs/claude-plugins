@@ -34,7 +34,6 @@ import pytest
 from conftest import (
     DATA,
     assert_entry_runs,
-    assert_grouped,
     builder_entries,
     entries_by_kind,
     run_entry_rows,

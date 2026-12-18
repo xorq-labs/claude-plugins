@@ -78,7 +78,8 @@ xorq catalog -u git@github.com:acme/payments-ledger.git -r . info
   named catalog until it has one, then attach it.
 - **Not `-n <name> -r . init`.** In 0.5.3 that records the submodule URL as
   `./.xorq/catalogs/<name>`, which a teammate's `git clone --recurse-submodules` resolves against the
-  *project's* remote and fails on. If a project already has one, fix it with
+  *project's* remote and fails on. If a project already has one, give the ledger a remote and push it
+  (`xorq catalog -p .xorq/catalogs/<name> set-remote <ledger-url>`, then `push`), then
   `git submodule set-url .xorq/catalogs/<name> <ledger-url>` and commit.
 - **The project pins a ledger commit.** Each ledger change shows in the project as a moved
   submodule (`git status`: `M .xorq/catalogs/payments-ledger`). Commit it when the project's code
@@ -159,7 +160,7 @@ bundled DuckDB table, rebuild the source with the `ingest` skill and rebuild wha
 ## 7. Check for drift
 
 ```bash
-xorq catalog check-sources disputes online-disputes
+xorq catalog check-sources online-disputes
 ```
 
 ```text
@@ -168,7 +169,7 @@ online-disputes
     recorded: id int32, channel string, status string
     live:     id int32, channel string, status string, currency string
 
-2 entries, 2 drifted, 0 missing
+1 entries, 1 drifted, 0 missing
 ```
 
 | Exit | Meaning |
@@ -179,9 +180,11 @@ online-disputes
 | 1 | a name did not resolve |
 
 It reports and never repairs, and never infers a rename: it prints both schemas and lets you decide.
-Drift is usually silent at run time: `catalog run` applies the recorded column names to a live
-SQLite table by position and exits 0, so after a reorder each value comes back under another
-column's name. A run that works proves nothing; check sources first.
+Drift does not reliably fail a run. On a live SQLite table `catalog run` applies the recorded column
+names by position: after a rename or a reorder it exits 0, and after a reorder each value comes back
+under another column's name. An added column fails, but with *N columns passed, passed data had M
+columns*, and a rename under `-c` with *no such column*; neither says drift. So a run that works
+proves nothing, and an error like those is a cue for `check-sources`.
 `--json` gives a machine-readable verdict (`state`, `exit_code`, per-entry `leaves`), which suits CI
 after `dbt build` or any load job. Run it before trusting an entry you did not build.
 

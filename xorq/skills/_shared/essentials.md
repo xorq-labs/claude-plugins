@@ -93,8 +93,9 @@ xorq catalog add "$(cat bp.txt)" -a <alias>
 ```
 
 `xorq uv build --pep723` resolves the header's dependencies into the build, so the entry runs
-anywhere. `bp.txt` holds a path relative to where you built: run `catalog add` from that directory. (A plain `xorq build` needs a project with `pyproject.toml` and a lockfile:
-`catalog add` refuses it otherwise with *neither requirements.txt nor uv.lock found*.) `-e <name>`
+anywhere. `bp.txt` holds a path relative to where you built: run `catalog add` from that directory. (A plain `xorq build` needs a project with `pyproject.toml` and a lockfile: `catalog add` refuses
+it with *cannot locate a pyproject.toml* outside one, *neither requirements.txt nor uv.lock found*
+without a lockfile.) `-e <name>`
 picks a variable other than `expr`. `--builds-dir` isolates the build hash; `--emit-build-path-to`
 captures the path without parsing stdout; **add one entry at a time** (git/annex isn't
 concurrency-safe).
@@ -131,8 +132,10 @@ xorq catalog run <alias> -o - -f json --limit 5     # expect rows, not just a he
   xorq …`; the `ledger` skill); `pin` / `unpin` also
   need a project dir (`pyproject.toml`), so pin through a PEP 723 script instead (the `ledger` skill).
 - **One catalog op at a time** — concurrent adds corrupt the catalog.
-- **Identical `requirements.txt`** across entries composed together: a compose over several entries
-  refuses with *requirements.txt differs across entries* (`conventions/reference/unit-kinds.md`).
+- **Identical `requirements.txt`** across entries combined together: a compose over several entries,
+  `catalog join` and `catalog union` all refuse with *requirements.txt differs across entries*, so
+  give every ingest script in a catalog the same `dependencies` (all the backend extras it uses)
+  (`conventions/reference/unit-kinds.md`).
 - **Inside `-c`, after `.cache()` or a `filter`, refer to columns as `xo._.<col>`**: `source.<col>`
   belongs to the relation before it (*belong to another relation*).
 - **Writes to a ledger with a remote push to it** (the `ledger` skill): before the first write to a

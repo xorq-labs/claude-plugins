@@ -361,7 +361,8 @@ def _seed(xorq_bin: str, proj: Path, *args: object) -> subprocess.CompletedProce
 
     HOME stays real (warm uv cache); git identity is forced via env so ``catalog init``'s
     commit succeeds even where HOME has no .gitconfig (CI); xorq state (XDG + parquet cache)
-    is isolated so the seed is safe under ``pytest -n``.
+    is isolated so the seed is safe under ``pytest -n``. (Xorq 0.5.3 ignores the XDG variables, so
+    run logs still land in the real ``~/.local/share/xorq/runs``; only the parquet cache is isolated.)
     """
     env = {k: v for k, v in os.environ.items() if k != "XORQ_DEFAULT_CATALOG"}
     env.setdefault("GIT_AUTHOR_NAME", "xorq seed")
@@ -417,7 +418,7 @@ def run_claude(
     skill's non-interactive default), which xorq keeps in ``$HOME/.local/share/xorq/catalogs``. To
     isolate that shared HOME-keyed store we redirect HOME to a per-test temp dir — but only when
     claude auth is token-based (``CLAUDE_CODE_OAUTH_TOKEN`` / ``ANTHROPIC_API_KEY``, both
-    HOME-independent), as in CI. With a redirected HOME each test gets its own empty named store, so
+    HOME-independent). With a redirected HOME each test gets its own empty named store, so
     named-catalog creation can't collide under ``pytest -n``. When auth is a local OAuth login (in
     ``~/.claude``), redirecting HOME would break it, so we keep the real HOME and instead reap the
     catalogs this test created on teardown. Cache is a unique ``XORQ_CACHE_DIR`` either way.
@@ -456,7 +457,7 @@ def run_claude(
             env["XDG_DATA_HOME"] = str(home / ".local" / "share")
             env["XDG_CONFIG_HOME"] = str(home / ".config")
             # but keep uv's package cache on the real (warm) location, else every test re-downloads
-            # the venv deps under the temp HOME and the -n 4 CI suite blows its time budget.
+            # the venv deps under the temp HOME and the -n 4 suite blows its time budget.
             env["UV_CACHE_DIR"] = str(real_cache / "uv")
         if env_extra:
             env.update(env_extra)
@@ -781,11 +782,10 @@ def assert_read_only(xorq_bin: str, cat: Path, before: tuple) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Integration e2e (multi-skill) — clone+compose (BTS), ingest+compose (penguins),
+# Integration e2e (multi-skill) — ingest+compose (penguins),
 # ml x2 (iris). One casual prompt drives a whole flow; assertions run on the
 # deterministic artifacts. These reuse the discovery/run helpers above and add:
-#   - catalog lookup by NAME (penguins/iris) and by CONTENT (the BTS local copy),
-#   - SQL introspection (stored `sql_queries`) for structural checks without executing, and
+#   - catalog lookup by NAME (penguins/iris),
 #   - model scoring via the builder round-trip (AUC / MSE) for the iris models.
 # The penguins/iris CSVs are generated at runtime into the tmp project (iris from sklearn — offline;
 # penguins from the pinned xorq example — needs the examples bucket), so nothing is committed.
@@ -794,15 +794,6 @@ def assert_read_only(xorq_bin: str, cat: Path, before: tuple) -> None:
 # run_claude fixture isolates that store per test (redirected HOME / reap-on-teardown), and
 # ``ClaudeRun.all_catalog_dirs`` is the single discovery surface (project + this run's named store).
 # ---------------------------------------------------------------------------
-
-
-def github_reachable() -> bool:
-    """True if a TCP connection to github.com:443 opens within 3s (gates the BTS test)."""
-    try:
-        with socket.create_connection(("github.com", 443), timeout=3):
-            return True
-    except OSError:
-        return False
 
 
 def seed_penguins(proj: Path) -> Path:
@@ -895,24 +886,6 @@ def derived_rows(xorq_bin: str, cat: Path, *, limit: int = 400) -> list:
     for h in derived_in(xorq_bin, cat):
         rows += run_entry_rows(xorq_bin, cat, h, limit=limit)  # bare run, then extract+xorq-run fallback
     return rows
-
-
-def entry_sql(xorq_bin: str, cat: Path, ident: str) -> str:
-    """The entry's stored ``sql_queries`` concatenated and lowercased (``schema --json``).
-
-    Lets a test prove an expression's STRUCTURE — which columns/filters it encodes — without
-    executing it (so the BTS expressions, whose data isn't cached, are still checkable). Empty
-    string for entries that expose no SQL (e.g. a plain source).
-    """
-    raw = _xq(xorq_bin, "catalog", "-p", str(cat), "schema", str(ident), "--json").stdout
-    try:
-        d = json.loads(raw)
-    except json.JSONDecodeError:
-        return ""
-    parts = []
-    for q in d.get("sql_queries") or []:
-        parts += [str(x) for x in q] if isinstance(q, (list, tuple)) else [str(q)]
-    return "\n".join(parts).lower()
 
 
 def run_entry_rows(xorq_bin: str, cat: Path, ident: str, *, limit: int = 200) -> list:

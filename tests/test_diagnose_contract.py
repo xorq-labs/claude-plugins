@@ -10,7 +10,7 @@ Pins what xorq/skills/diagnose/SKILL.md claims, so doc drift is caught:
     (no collector): first run-cached -> no cache.hit, second -> cache.hit;
     a miss emits TWO cache.miss events (parent + cache.put child), so hits
     are what you count
-  - cache files land at <HOME>/.cache/xorq/parquet/letsql_cache-*.parquet,
+  - cache files land at <HOME>/.cache/xorq/parquet/xorq_cache-*.parquet,
     `--ttl` switches the key to the snapshot strategy, and deleting the
     parquet file invalidates (next run is a miss again)
 

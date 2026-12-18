@@ -12,7 +12,7 @@ Pins:
   - §7 exit codes     -> check-sources exits 0 when equal, 3 when a source changed
   - §8 rebase         -> a renamed column conflicts with exit 4 and suggests --rename; --rename
                          rebases, moves the alias with --move-aliases, and `show` names the ancestor;
-                         --dry-run exits 3 and catalogs nothing
+                         --dry-run exits 3
   - §8 --swap         -> a bundled read swaps onto a refreshed file by its reads/ archive path
   - §10 pin            -> an unpopulated cache is refused without -e; -e pins into a new entry
 
@@ -205,6 +205,7 @@ def test_ledger_as_project_submodule(xorq_bin: str, tmp_path: Path) -> None:
     assert f"url = {ledger_remote}" in (proj / ".gitmodules").read_text()
     assert _git("branch", "--show-current", cwd=sub).stdout.strip() == "main"
     r = _xorq_git_ok(xorq_bin, "catalog", "-u", ledger_remote, "-r", ".", "info", cwd=proj)
+    assert r.returncode != 0, r.stdout + r.stderr
     assert "already exists" in r.stdout + r.stderr
 
     csv = tmp_path / "pay.csv"

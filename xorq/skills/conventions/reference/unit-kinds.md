@@ -61,8 +61,9 @@ Read the kind with `xorq catalog list --kind` (`<entry-hash>  <kind>`) or
   output schema becomes the next step's input.
 - Inline `-c` code is one expression over `source`, `xo` and `ibis` (the sandbox in the essentials).
   Compose stamps it as a `catalog-code` tag, so a composed alias reads as a recipe:
-  `xorq catalog show <alias> --raw` prints each step's `code:` and `xorq catalog lineage <alias>`
-  shows the tag chain.
+  `xorq catalog show <alias> --raw` prints the entry's own `code:` (its last step only; `show` each
+  `Composed from` alias for the steps beneath) and `xorq catalog lineage <alias>` shows the tag
+  chain.
 - A compose naming **more than one entry** (base plus transforms) refuses unless every entry's
   `requirements.txt` is identical. The same `xorq` pin is necessary, not sufficient: a script that
   adds a dependency will not compose with a transform built without it.

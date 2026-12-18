@@ -24,7 +24,7 @@ Every `xorq run`, `xorq run-cached`, and `xorq catalog run` / `compose` records 
 `<name>` is what you passed: the build-directory hash for `xorq run <build>`, the alias (or hash)
 for `xorq catalog run <alias>`. `<run_id>` is a UUID per invocation. A `catalog run` writes two
 runs: an outer one (`start`, `done`; its time includes setting up the entry's environment) and an
-inner one with the per-phase events, both under the name you ran. Latest run:
+inner one with the per-phase events, under the name you ran or under the entry hash. Latest run:
 
 ```bash
 ls -t ~/.local/share/xorq/runs/<name> | head -1

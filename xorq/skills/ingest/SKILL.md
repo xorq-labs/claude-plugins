@@ -80,8 +80,8 @@ One `source` entry per file/table — run BUILD-ADD once per source, **one `cata
 ## Pitfalls (ingest-specific; shared ones are in the essentials)
 
 - **Missing driver** → install the `xorq[<backend>]` extra (above).
-- **Plain `xorq build` + `catalog add` outside a project** → *neither requirements.txt nor uv.lock
-  found*; use `xorq uv build --pep723` (essentials).
+- **Plain `xorq build` + `catalog add` outside a project** → *cannot locate a pyproject.toml*; use
+  `xorq uv build --pep723` (essentials).
 - **Relative paths** resolve against the build's working directory; use absolute paths. The hash
   follows a local file's content, not its path: the same bytes from another path are the same entry
   (`catalog add` says *already exists*; move the alias with `add-alias`, the `ledger` skill).

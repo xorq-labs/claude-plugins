@@ -81,8 +81,9 @@ Put `.cache(...)`:
 - **On a chart, table or report builder.** Keep the data cache beneath the builder so lineage still
   reaches the sources.
 - **On a tagged builder expression, or on an answer entry** (its first `run-cached` is its cache).
-- **Bare, with no class.** `.cache()` with no argument is a `SourceCache` on Xorq's in-process
-  engine: a table gone when the process exits, reused by nothing. Always pass a cache object.
+- **Bare, with no class.** `.cache()` with no argument is a `SourceCache` that stores into the
+  expression's own backend: an in-process table for a local read, but a `xorq_cache-*` table
+  written **into the user's database** for a SQLite or warehouse source. Always pass a cache object.
 - **Mid-pipeline on a warehouse-bound expression whose cache `source` is local.** The local cache
   table name leaks into the warehouse SQL (`Object 'xorq_cache-…' does not exist`). Cache the local
   relation after the seam, or cache in the warehouse with `SourceCache` only when the role may

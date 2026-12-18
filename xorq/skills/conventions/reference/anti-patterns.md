@@ -122,7 +122,8 @@ entry, and the entry's lineage shows one source, so the provenance reads as legi
 
 **Seen:** `.cache()` on a raw warehouse table (pulled the whole table local); `.cache()` on a tagged
 builder expression (the cache at the root catalogs the entry as kind `source`, not `expr_builder`); a bare `.cache()`
-with no class (an in-process table nothing reuses).
+with no class (an in-process table nothing reuses, or on a database source a `xorq_cache-*` table
+written into that database).
 
 **Fix:** cache beneath a builder, never on it; always pass a cache object such
 as `ParquetSnapshotCache.from_kwargs(...)`; a local source crosses with `source=con` right after the
@@ -130,8 +131,9 @@ load ([caching.md](caching.md)).
 
 ## Two connections in one script
 
-**Seen:** `xo.connect()` twice, or each load opening its own warehouse connection:
-`Multiple backends found for this expression` on the join, and a graph that builds but cannot be
+**Seen:** two `cat.load` inputs joined with no shared crossing cache, or each load opening its own
+warehouse connection: the entry builds and adds, then fails at run with `Multiple backends found
+for this expression`, and a graph that builds but cannot be
 rebuilt after reload.
 
 **Fix:** one `con`, one shared crossing cache for every local alias, one shared connection cache for

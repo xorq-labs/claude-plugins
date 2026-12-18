@@ -25,7 +25,8 @@ rules below and the checklist at the end, then build the rows, sources first.
 1. **One concept per entry**, nameable in one clause (a source, a conformed join, a metric at a
    grain, a ranking, a gap).
 2. **Reuse before you derive.** `xorq catalog list-aliases`, then read a candidate's recipe
-   (`xorq catalog show <alias>`, and its compose code with `--raw`). One whose filters, joins and
+   (`xorq catalog show <alias>`, and its compose code with `--raw`, which holds only the entry's own
+   last step: walk `Composed from` upward for the rest). One whose filters, joins and
    measure match this question is reused by name.
 3. **Compose before you script.** One base alias plus an expression is `xorq catalog compose`; a
    script only when compose cannot say it (below).
@@ -177,8 +178,8 @@ it was made from or when.
   `xorq catalog add-alias <entry> <alias>` attaches a second name. Re-adding a build under a name
   another entry holds re-points it: say so, or pick a new name.
 - **Before reusing a name you did not make this turn,** read its recipe (`xorq catalog show <alias>
-  --raw`, whose `code:` lines are the compose steps): filters, joins and measure must match this
-  question.
+  --raw`, whose `code:` line is only its own last step; `show` each `Composed from` alias in turn
+  for the steps beneath): filters, joins and measure must match this question.
 - **The definition travels with the entry**: the alias plus the expression itself (named columns,
   filters, literal window). Entries take no description; never keep a definition only in a markdown
   file.
@@ -213,10 +214,10 @@ dataset that holds it.
 | A param on an entry others compose over | readers silently depend on its default | a literal named in the alias |
 | `compose` with two source entries | the second entry is not a transform | `catalog join`, or a script |
 | A second value typed in (`xo.literal(341784857)`) | provenance is false | join the second source |
-| `.cache()` on a raw warehouse table, or bare | pulls the table local; in-process only | cache the rollup, with a class |
+| `.cache()` on a raw warehouse table, or bare | pulls the table local, or writes a table into the database | cache the rollup, with a class |
 | A metric looped over columns, parts unioned | thousands of nodes; one change rebuilds all | `pivot_longer`, one expression |
 | K folds fitted in one entry | no fold re-runs alone | one entry per fold, a union entry |
-| Two connections in one script | `Multiple backends found` | one `con`, one shared cache |
+| Two `cat.load` inputs joined with no shared crossing cache | builds, then `Multiple backends found` at run | one `con`, one shared cache |
 | An unbound transform for a one-source question | a schema contract for one reader | a plain compose |
 | Building before listing aliases | re-ingests a dataset under a synonym | list first; `add-alias` when the entry exists |
 
