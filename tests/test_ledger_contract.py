@@ -4,8 +4,9 @@ Drift alarm, NOT a re-test of xorq: each test runs the CLI surface the skill doc
 the behavior it states, so a version bump that changes it fails here.
 
 Pins:
-  - §2/§3 setup  -> a project submodule via `-r`: its URL needs `set-url`; `-r` again fails;
-                   writes push; detached HEAD refuses writes; `--no-sync` then `push`
+  - §2/§3 setup  -> a pushed ledger attaches with `-u <url> -r .`; `-r` again fails; writes push;
+                   a recursive clone's detached HEAD refuses writes; `--no-sync` then `push`;
+                   `-n -r . init` writes an unclonable submodule URL
   - §6 bundled reads  -> a local-file entry reports `no external sources`, exit 0, after the file
                          changes; a SQLite table is probed live
   - §7 exit codes     -> check-sources exits 0 when equal, 3 when a source changed
@@ -175,26 +176,36 @@ def _git(*args: object, cwd: Path | None = None) -> subprocess.CompletedProcess:
     )
 
 
+def _xorq_git_ok(xorq_bin: str, *args: object, cwd: Path) -> subprocess.CompletedProcess:
+    # local file:// submodules need protocol.file.allow; a real git URL doesn't
+    env = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow",
+           "GIT_CONFIG_VALUE_0": "always", "SOURCE_DATE_EPOCH": "0"}
+    return subprocess.run([xorq_bin, *map(str, args)], capture_output=True, text=True, cwd=cwd, env=env)
+
+
 def test_ledger_as_project_submodule(xorq_bin: str, tmp_path: Path) -> None:
-    """§3: `-n <name> -r . init` makes a submodule at .xorq/catalogs/<name>; its recorded URL is
-    unclonable until set to the ledger's remote; `-r` again fails; writes sync to the remote; a
-    fresh clone's detached HEAD refuses writes; `--no-sync` then `push` batches."""
-    proj, ledger_remote, proj_remote = tmp_path / "proj", tmp_path / "ledger.git", tmp_path / "proj.git"
-    proj.mkdir()
-    assert _git("init", "-q", "-b", "main", cwd=proj).returncode == 0
-    _git("commit", "-q", "--allow-empty", "-m", "init", cwd=proj)
+    """§3: a pushed ledger attaches to a project with `-u <url> -r .` (submodule with the real URL,
+    on a branch); writes push; `-r` again fails; a teammate's recursive clone reads it, is on a
+    detached HEAD that refuses writes, and `--no-sync` then `push` batches. `-n -r . init` writes a
+    URL the recursive clone can't resolve."""
+    ledger_remote, proj_remote = tmp_path / "pay-ledger.git", tmp_path / "proj.git"
     _git("init", "-q", "--bare", "-b", "main", ledger_remote)
     _git("init", "-q", "--bare", "-b", "main", proj_remote)
+    seed = tmp_path / "seed"
+    assert _xorq_git_ok(xorq_bin, "catalog", "-p", seed, "init", "--remote-url", ledger_remote, cwd=tmp_path).returncode == 0
+    assert _xorq_git_ok(xorq_bin, "catalog", "-p", seed, "push", cwd=tmp_path).returncode == 0
 
-    r = subprocess.run([xorq_bin, "catalog", "-n", "pay", "-r", ".", "init", "--remote-url", ledger_remote],
-                       capture_output=True, text=True, cwd=proj)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _git("init", "-q", "-b", "main", cwd=proj)
+    _git("commit", "-q", "--allow-empty", "-m", "init", cwd=proj)
+    r = _xorq_git_ok(xorq_bin, "catalog", "-u", ledger_remote, "-r", ".", "info", cwd=proj)
     assert r.returncode == 0, r.stdout + r.stderr
-    sub = proj / ".xorq" / "catalogs" / "pay"
-    assert (sub / "catalog.yaml").exists()
-    assert "url = ./.xorq/catalogs/pay" in (proj / ".gitmodules").read_text()
-
-    r = subprocess.run([xorq_bin, "catalog", "-n", "pay", "-r", ".", "list"], capture_output=True, text=True, cwd=proj)
-    assert r.returncode != 0 and "already exists in the index" in r.stdout + r.stderr
+    sub = proj / ".xorq" / "catalogs" / "pay-ledger"
+    assert f"url = {ledger_remote}" in (proj / ".gitmodules").read_text()
+    assert _git("branch", "--show-current", cwd=sub).stdout.strip() == "main"
+    r = _xorq_git_ok(xorq_bin, "catalog", "-u", ledger_remote, "-r", ".", "info", cwd=proj)
+    assert "already exists" in r.stdout + r.stderr
 
     csv = tmp_path / "pay.csv"
     csv.write_text("id,amount\n1,10\n2,20\n")
@@ -205,22 +216,27 @@ def test_ledger_as_project_submodule(xorq_bin: str, tmp_path: Path) -> None:
     _git("commit", "-qm", "ledger", cwd=proj)
     _git("remote", "add", "origin", proj_remote, cwd=proj)
     _git("push", "-q", "origin", "main", cwd=proj)
-    assert _git("clone", "-q", "--recurse-submodules", proj_remote, tmp_path / "c1").returncode != 0
-
-    _git("submodule", "set-url", ".xorq/catalogs/pay", ledger_remote, cwd=proj)
-    _git("commit", "-qam", "ledger url", cwd=proj)
-    _git("push", "-q", "origin", "main", cwd=proj)
-    clone = tmp_path / "c2"
+    clone = tmp_path / "c"
     assert _git("clone", "-q", "--recurse-submodules", proj_remote, clone).returncode == 0
-    csub = clone / ".xorq" / "catalogs" / "pay"
+    csub = clone / ".xorq" / "catalogs" / "pay-ledger"
     assert "payments" in _cat(xorq_bin, csub, "list-aliases").stdout
 
     r = _cat(xorq_bin, csub, "compose", "payments", "--use-this-venv", "-c", "source.filter(source.amount > 15)", "-a", "big")
     assert r.returncode != 0 and "HEAD is detached" in r.stdout + r.stderr
     _git("switch", "-q", "main", cwd=csub)
     entry = _cat(xorq_bin, csub, "show", "payments").stdout.splitlines()[0].split()[-1]
-    r = _cat(xorq_bin, csub, "add-alias", entry, "payments-prod", "--no-sync")
-    assert r.returncode == 0, r.stdout + r.stderr
+    assert _cat(xorq_bin, csub, "add-alias", entry, "payments-prod", "--no-sync").returncode == 0
     assert "payments-prod" not in _git("log", "--oneline", "main", cwd=ledger_remote).stdout
     assert _cat(xorq_bin, csub, "push").returncode == 0
     assert "payments-prod" in _git("log", "--oneline", "main", cwd=ledger_remote).stdout
+
+
+def test_name_root_repo_init_writes_unclonable_url(xorq_bin: str, tmp_path: Path) -> None:
+    """§3 pitfall: `-n <name> -r . init` records `./.xorq/catalogs/<name>` as the submodule URL."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _git("init", "-q", "-b", "main", cwd=proj)
+    _git("commit", "-q", "--allow-empty", "-m", "init", cwd=proj)
+    r = _xorq_git_ok(xorq_bin, "catalog", "-n", "pay", "-r", ".", "init", cwd=proj)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "url = ./.xorq/catalogs/pay" in (proj / ".gitmodules").read_text()

@@ -57,9 +57,9 @@ Resolve **which catalog** you operate on, then use the least-verbose correct for
    catalog `<repo-name>` for your data?"* (recommended; name editable). On yes,
    `xorq catalog -n <name> init` it once, then prefix every command `XORQ_DEFAULT_CATALOG=<name>`
    (or `-n <name>`). If the user declines a named catalog, put it **in the project**: inside a git
-   repo as a submodule (`xorq catalog -n <name> -r . init`, then `-p .xorq/catalogs/<name>` on each
-   command; the `ledger` skill has the setup and sharing steps), outside one with
-   `xorq catalog -p ./<name> init` and `-p ./<name>`. Only non-interactively do you create the named
+   repo as a submodule attached from the ledger's remote (`xorq catalog -u <ledger-url> -r . info`, then
+   `-p .xorq/catalogs/<repo-name>` on each command; the `ledger` skill has the steps, including a
+   project with no remote yet), outside one with `xorq catalog -p ./<name> init` and `-p ./<name>`. Only non-interactively do you create the named
    catalog (repo name) without asking.
 4. **A second / non-default catalog in the same shell → target it explicitly**, before the subcommand:
    `-n <name>` (named) or `-p <path>` (path) — e.g. `xorq catalog -p ./other list`.

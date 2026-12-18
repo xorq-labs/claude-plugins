@@ -26,7 +26,7 @@ shared**.
 | Situation | Layout | Create it |
 |---|---|---|
 | A team or domain ledger many projects read | **its own repo** with a remote | `xorq catalog -p ./<name>-ledger init --remote-url <git-url>` |
-| A project whose code depends on specific entries | **a submodule** of the project repo, pinned to a ledger commit | `xorq catalog -n <name> -r . init --remote-url <git-url>` (section 3) |
+| A project whose code depends on specific entries | **a submodule** of the project repo, pinned to a ledger commit | `xorq catalog -u <ledger-url> -r . info` (section 3) |
 | One person's scratch work | a **named catalog** under `~/.local/share/xorq/catalogs/` | `xorq catalog -n <name> init` |
 
 Recommend one and ask (interactive); non-interactively, a project repo gets the submodule and
@@ -58,29 +58,37 @@ one). Teammates get their own copy with `xorq catalog clone <git-url> -p <path>`
 
 ## 3. A submodule inside a project repo
 
-`-r <project-root>` with `-n <name>` creates the ledger at `<project>/.xorq/catalogs/<name>`, adds it as
-a submodule and commits that in the project:
+Attach the ledger's **remote** to the project with `-u <ledger-url> -r <project-root>`. Xorq clones it
+to `<project>/.xorq/catalogs/<repo-name>`, records it as a submodule with that URL, and commits it in
+the project. A ledger that doesn't exist yet is created and pushed first (`-u` can't attach an empty
+remote):
 
 ```bash
+xorq catalog -p /tmp/payments-ledger init --remote-url git@github.com:acme/payments-ledger.git
+xorq catalog -p /tmp/payments-ledger push          # the remote now has the ledger
 cd <project-root>                                   # an existing git repo
-xorq catalog -n payments -r . init --remote-url git@github.com:acme/payments-ledger.git
-git submodule set-url .xorq/catalogs/payments git@github.com:acme/payments-ledger.git
-git commit -am "ledger: point the submodule at its remote"
+xorq catalog -u git@github.com:acme/payments-ledger.git -r . info
 ```
 
-- **Set the submodule URL to the ledger's remote.** In 0.5.3 `init` records it as
+- **After attaching, target it with `-p`:** `xorq catalog -p .xorq/catalogs/payments-ledger …` (the name
+  is the remote's repo name). Repeating `-u … -r .` or `-n … -r .` tries to add the submodule again
+  and fails.
+- **No ledger remote yet?** Keep the ledger outside the project (`-p ../<name>-ledger init`) or as a
+  named catalog until it has one, then attach it.
+- **Not `-n <name> -r . init`.** In 0.5.3 that records the submodule URL as
   `./.xorq/catalogs/<name>`, which a teammate's `git clone --recurse-submodules` resolves against the
-  *project's* remote and fails on (*repository … does not exist*).
-- **After `init`, target it with `-p`:** `xorq catalog -p .xorq/catalogs/payments …`. Passing `-r`
-  again tries to re-add the submodule and fails (*already exists in the index*).
+  *project's* remote and fails on. If a project already has one, fix it with
+  `git submodule set-url .xorq/catalogs/<name> <ledger-url>` and commit.
 - **The project pins a ledger commit.** Each ledger change shows in the project as a moved
-  submodule (`git status`: `M .xorq/catalogs/payments`). Commit it when the project's code starts
-  depending on the new entries: that commit says which ledger state the code was written against.
-- **Clone a project with its ledger** using `git clone --recurse-submodules <project-url>` (or
-  `git submodule update --init` in an existing clone). Reading works at once.
-- **Before writing, check out a branch.** A fresh submodule is on a detached HEAD, and a mutating
-  command refuses with *requires a checked-out branch; HEAD is detached*:
-  `git -C .xorq/catalogs/payments switch main`.
+  submodule (`git status`: `M .xorq/catalogs/payments-ledger`). Commit it when the project's code
+  starts depending on the new entries: that commit says which ledger state the code was written
+  against.
+- **Teammates clone the project with its ledger** using `git clone --recurse-submodules
+  <project-url>` (or `git submodule update --init` in an existing clone). Reading works at once.
+- **Before writing from such a clone, check out a branch.** git leaves a recursively cloned submodule
+  on a detached HEAD, and a mutating command refuses with *requires a checked-out branch; HEAD is
+  detached*: `git -C .xorq/catalogs/payments-ledger switch main`. (The checkout `-u … -r .` made is
+  already on `main`.)
 
 ## 4. Conventions
 
@@ -318,8 +326,9 @@ xorq catalog -p <ledger> check-sources <alias> # expect exit 0
 
 ## Pitfalls (ledger-specific; shared ones are in the essentials)
 
-- **Submodule URL** written as `./.xorq/catalogs/<name>`: set it to the ledger's remote (section 3).
-- **`-r` after init** re-adds the submodule and fails; use `-p .xorq/catalogs/<name>`.
+- **Attach with `-u <ledger-url> -r .`, not `-n <name> -r . init`**: the latter writes a submodule URL
+  teammates can't clone (section 3).
+- **`-r` a second time** re-adds the submodule and fails; use `-p .xorq/catalogs/<name>`.
 - **Detached HEAD** in a submodule refuses writes; `git -C <ledger> switch main`.
 - **`check-sources` needs names**; pass `$(xorq catalog -p <ledger> list-aliases)` for all of them.
 - **Local `file://` remotes and submodules**: git refuses to clone a file-transport submodule unless
