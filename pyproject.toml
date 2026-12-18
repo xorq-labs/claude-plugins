@@ -2,7 +2,7 @@
 name = "e2e-test"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["xorq[duckdb,sqlite,postgres,bsl,examples]"]
+dependencies = ["xorq[duckdb,sqlite,postgres,examples]>=0.5.3"]
 
 [tool.setuptools]
 py-modules = []

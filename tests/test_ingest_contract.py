@@ -16,7 +16,7 @@ only on the file(s) it needs.
 `catalog add` builds a wheel of this project, so tests run from the repo root
 (pytest's rootdir) in a wheel-buildable env. Execution is checked with
 `xorq run <build>` (in-process, offline) — not `catalog run` (isolated uv env, needs
-the network). Verified against xorq 0.3.29.
+the network). Verified against xorq 0.5.3.
 """
 
 from __future__ import annotations
@@ -154,19 +154,12 @@ def test_postgres_profile_stores_env_refs_not_secrets() -> None:
         check_for_exposed_secrets("postgres", leaky.kwargs_dict)
 
 
-def test_packaging_is_an_undeclared_xorq_dependency() -> None:
-    """Pitfall pin: xorq's `catalog add` wheel-bundling path (ibis_yaml/packager.py, pep723.py)
-    imports `packaging` but xorq does NOT declare it as a dependency (0.3.29) — so a bare
-    `pip install xorq` env can fail `catalog add` with `No module named 'packaging'`. The
-    essentials' install line therefore adds `packaging` explicitly.
-
-    This pins the ABSENCE: when xorq starts declaring `packaging`, this test flips and the
-    essentials/ingest workaround wording can be dropped.
+def test_packaging_is_a_declared_xorq_dependency() -> None:
+    """Environment pin: xorq declares `packaging` (it did not in 0.3.29, when `catalog add` could
+    fail with `No module named 'packaging'`), so the essentials' install line no longer adds it.
+    If this flips, restore `packaging` in the essentials' Environment section.
     """
     from importlib.metadata import requires
 
-    declared = [r.split()[0].split(">")[0].split("=")[0] for r in (requires("xorq") or [])]
-    assert "packaging" not in declared, (
-        "xorq now declares `packaging` — drop the explicit install from the essentials' "
-        "Environment section and soften the ingest pitfall"
-    )
+    declared = [r.split()[0].split(">")[0].split("=")[0].split(";")[0] for r in (requires("xorq") or [])]
+    assert "packaging" in declared

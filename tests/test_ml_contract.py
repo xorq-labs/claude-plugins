@@ -5,16 +5,21 @@ SKILL.md tells the agent to run, so a version bump that changes these behaviors 
 the skill must be updated.
 
 Pins:
-  - §A fit + BUILD-ADD -> `expr = fitted.predict(...)` is already builder-tagged; the entry
+  - §A fit + BUILD-ADD -> a PEP 723 script built with `xorq uv build --pep723`; the split is a
+                          column, the fit is on split == 0 and cached, and
+                          `expr = fitted.predict(...)` is already builder-tagged; the entry
                           is kind `expr_builder` and `show` reports a fitted_pipeline builder
   - §B RECOVER         -> `run -c 'source.ls.builder.predict(xo.deferred_read_csv(...))'`
                           recovers the live FittedPipeline and predicts on new data -> rows
 
 Source data is tests/data/customers.csv (numeric `age` feature, categorical `tier` target —
 fit over a resolvable absolute-path deferred read, seeded estimator, exactly as the skill
-prescribes). `catalog add` builds a wheel of this project, so tests run from the repo root in
-a wheel-buildable env; the round-trip uses `--use-this-venv` (sklearn is in this env — offline).
-Verified against xorq 0.3.29 + scikit-learn 1.9.
+prescribes). The PEP 723 header lets `xorq uv build --pep723` resolve the build's own
+dependencies, so `catalog add` needs no surrounding project. The header pins scikit-learn to
+this env's version because the round-trip uses `--use-this-venv`: estimator params are captured
+per sklearn version, and a newer build-time sklearn (1.10's LogisticRegression `alpha`) fails to
+reconstruct under an older local one.
+Verified against xorq 0.5.3.+ scikit-learn 1.9.
 """
 
 from __future__ import annotations
@@ -25,23 +30,34 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("sklearn")
+sklearn = pytest.importorskip("sklearn")
 
 REPO = Path(__file__).resolve().parent.parent
 CSV = REPO / "tests" / "data" / "customers.csv"
 
 # SKILL.md §A: wrap an sklearn pipeline, fit over a deferred read, bind the predict expr.
-FIT_SCRIPT = """import xorq.api as xo
-from xorq.expr.ml import Pipeline
+FIT_SCRIPT = """# /// script
+# requires-python = ">=3.11"
+# dependencies = ["xorq>=0.5.3", "scikit-learn=={sklearn_version}"]
+# ///
+import xorq.api as xo
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline as SklearnPipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LogisticRegression
+from xorq.caching import ParquetCache
+from xorq.expr.ml import Pipeline
 
 source = xo.deferred_read_csv({csv!r})
+tagged = source.mutate(
+    split=xo.calc_split_column(source, unique_key="customer_id", test_sizes=(0.8, 0.2), random_seed=42)
+)
 sk = SklearnPipeline([("scaler", StandardScaler()),
                       ("clf", LogisticRegression(random_state=0))])
-fitted = Pipeline.from_instance(sk).fit(source, features=("age",), target="tier")
-expr = fitted.predict(source)   # already builder-tagged -> kind: expr_builder
+fitted = Pipeline.from_instance(sk).fit(
+    tagged.filter(xo._.split == 0), features=("age",), target="tier",
+    cache=ParquetCache.from_kwargs(),
+)
+expr = fitted.predict(tagged, name="predicted")   # already builder-tagged -> kind: expr_builder
 """
 
 
@@ -57,9 +73,9 @@ def fitted_entry(xorq_bin: str, tmp_path_factory: pytest.TempPathFactory) -> tup
     if not CSV.exists():
         pytest.skip("missing tests/data/customers.csv")
     tmp = tmp_path_factory.mktemp("ml")
-    (tmp / "fit_pipeline.py").write_text(FIT_SCRIPT.format(csv=str(CSV)))
+    (tmp / "fit_pipeline.py").write_text(FIT_SCRIPT.format(csv=str(CSV), sklearn_version=sklearn.__version__))
     bp = tmp / "bp.txt"
-    r = _run(xorq_bin, "build", tmp / "fit_pipeline.py",
+    r = _run(xorq_bin, "uv", "build", "--pep723", tmp / "fit_pipeline.py",
              "--builds-dir", tmp / "builds_ml", "--emit-build-path-to", bp)
     assert r.returncode == 0, r.stderr
     cat = tmp / "cat"

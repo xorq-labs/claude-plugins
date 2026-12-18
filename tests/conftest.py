@@ -870,28 +870,6 @@ def named_catalog(run: ClaudeRun, *needles: str) -> Path | None:
     return None
 
 
-def catalog_with_aliases(xorq_bin: str, run: ClaudeRun, *needles: str) -> Path | None:
-    """The catalog that defines any of ``needles`` as an alias — identifies a catalog by its
-    CONTENT rather than its name (the BTS local copy, whatever the model named the clone dir,
-    is the one that carries ``flights`` / ``semantic-flights``)."""
-    want = set(needles)
-    for cat in all_catalogs(run):
-        if want & set(catalog_aliases(xorq_bin, cat)):
-            return cat
-    return None
-
-
-def bts_candidate_catalogs(run: ClaudeRun) -> list:
-    """Catalogs that could hold the BTS local copy + the entries composed onto it.
-
-    The model makes a *writable local copy* of the read-only remote — a repo-local catalog in the
-    project or a named one in this run's store — and it need NOT carry the original
-    `flights`/`semantic-flights` aliases (it may compose into a fresh catalog that references the
-    cloned source), so callers discover by SIGNATURE. This is just all of this run's catalogs.
-    """
-    return run.all_catalog_dirs
-
-
 def catalog_entries(xorq_bin: str, cat: Path) -> list:
     """(hash, kind) for every entry in a catalog (``list --kind`` rows: ``<hash>\\t<kind>``)."""
     out = []

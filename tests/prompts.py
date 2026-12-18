@@ -58,23 +58,12 @@ class Compose(StrEnum):
 
 
 class Builder(StrEnum):
-    """xorq:builder — round-trip ExprBuilders: semantic models, fitted pipelines, custom builders.
+    """xorq:builder — round-trip ExprBuilders: fitted pipelines, custom builders.
 
     Plain-English, enough-info prompts (no aliases/commands). Each exercises the build → catalog →
     recover (`.ls.builder`) → re-use loop on a different builder instance.
     """
 
-    # semantic model: spend by category from transactions
-    CATEGORY_SPEND = (
-        "Build a semantic model from my transactions that gives me total spend per category, "
-        "and save it to the catalog."
-    )
-    # semantic model + join_one: tier lives on customers, relate each transaction to its one customer
-    SPEND_BY_TIER = (
-        "Now I want spend broken down by customer tier. The transactions don't carry the tier — "
-        "it's on the customers — so relate each transaction to its one customer and build that as "
-        "a semantic model saved to the catalog."
-    )
     # fitted pipeline round-trip: train on dev events, catalog, recover, infer on prod events
     ML_PURCHASE = (
         "Train a model on my dev events to predict whether an event is a purchase, save the "
@@ -95,32 +84,9 @@ class Integration(StrEnum):
     """Multi-skill end-to-end scenarios — each prompt exercises a whole flow, not one skill.
 
     These are the heaviest e2e cases: a single casual request that the model must decompose
-    across skills (acquire/clone -> compose, or ingest -> ml). Still user-voice and naming no
-    aliases/commands, but each names enough to be achievable headless — which catalog to make,
-    or that the remote catalog is read-only so a local copy is needed.
-
-    SEMANTIC_BTS leans on a public catalog (the `xorq-catalog-bts` submodule of semantic-bts),
-    which ships a `flights` source + a `semantic-flights` BSL model. Its flight data is fetched
-    on demand from BTS and isn't cached here, so the deliverable is *composed + catalogued*
-    expressions (build is lazy and offline) — the prompt says not to execute them.
+    across skills (ingest -> compose, or ingest -> ml). Still user-voice and naming no
+    aliases/commands, but each names enough to be achievable headless (which catalog to make).
     """
-
-    # clone-the-remote -> compose: one expr answering the flights question, one off the
-    # semantic model showing delay-by-time-block for departures AND arrivals.
-    SEMANTIC_BTS = (
-        "Go grab the xorq flights catalog from https://github.com/xorq-labs/semantic-bts — it "
-        "ships a xorq catalog (the xorq-catalog-bts submodule) with a `flights` source and a "
-        "`semantic-flights` semantic model. We can't and shouldn't sync back to that remote — work "
-        "entirely in a local copy you can write to, and don't push anything. The underlying flight "
-        "data is large and isn't cached in here, "
-        "so don't run the queries — just compose the expressions and save them to your local "
-        "catalog. First: how many flights go into Ohio on Mondays and out of California on Tuesdays? "
-        "Then, using the semantic model, build one that's keyed by the departure time-of-day block — "
-        "exactly one row per block — with two measures on each row: the average departure delay and "
-        "the average arrival delay (ordered by block). I just want those two delay numbers per "
-        "departure block, not a departure-by-arrival-block breakdown — so I can see whether delays "
-        "build up later in the day."
-    )
 
     # ingest -> compose: stand up a named catalog from a local file, then derive the answer.
     PENGUINS = (
@@ -135,4 +101,17 @@ class Integration(StrEnum):
         "on it and save both to the catalog: one that predicts which type of iris it is (the species), "
         "and one that predicts how wide the petals are (the petal width). Use a from-instance sklearn "
         "pipeline for each."
+    )
+
+
+class Ledger(StrEnum):
+    """xorq:ledger — detect source drift and re-derive entries over the live sources.
+
+    The prompt says what broke, in user terms, and names no command: the skill has to find the
+    drift (check-sources), see the rename, rebase with --rename and move the alias.
+    """
+
+    RENAMED_COLUMN = (
+        "Someone renamed a column in the customers table of my sqlite db and my "
+        "customers-by-tier report in the catalog broke. Can you fix the report?"
     )

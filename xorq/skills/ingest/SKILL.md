@@ -1,5 +1,6 @@
 ---
-description: Originate new Source catalog entries from raw data — local .csv / .parquet files, or tables from DuckDB / SQLite / Postgres — by building them. Use when data isn't catalogued anywhere yet and must be created from scratch.
+name: ingest
+description: Originates new Source entries in a Xorq catalog from raw data, such as local or remote CSV and Parquet files, or tables in DuckDB, SQLite or Postgres, by building a PEP 723 script and adding it. Use when data isn't catalogued anywhere yet, when the user points at a file, URL or database table to bring into a catalog, or when a project needs its first entries; for data already in a catalog use composer.
 ---
 
 # Ingest — Originate a Source from Raw Data (build)
@@ -11,23 +12,36 @@ elsewhere, *acquire* that entry instead of rebuilding — that's xorq's own cata
 skill.)
 
 The flow is **BUILD-ADD** with a one-line ingest expression bound to `expr`; only that expression
-changes per source. Builds are cheap for files (a `deferred_read_*` records the path; nothing is
-copied). Use `--builds-dir builds_source` so ingest builds can't collide; the entry's kind is `source`.
+and the script's `dependencies` change per source. Use `--builds-dir builds_source` so ingest builds
+can't collide; the entry's kind is `source`. **Name the source after the dataset** (`source-<dataset>`
+or the dataset's own name) and list aliases first: if it's already there, reuse it.
 (Heavier expression construction: the lightest-tool ladder in [reference.md](../_shared/reference.md).)
 
 
 ## Source templates — bind `expr`, then BUILD-ADD
 
-Use **absolute paths** for files and DB files — the build hash embeds the path, so absolute paths keep
-entries runnable from any working directory. **DB drivers aren't bundled** — install the extra
-(`pip install 'xorq[duckdb]'` / `[sqlite]` / `[postgres]`), else `xo.duckdb` / `xo.sqlite` / `xo.postgres`
+```python
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["xorq"]      # "xorq[duckdb]" / "xorq[sqlite]" / "xorq[postgres]" for a database
+# ///
+import xorq.api as xo
+expr = xo.deferred_read_csv("/abs/data.csv")
+```
+
+**What travels with the entry:** a local file is **copied into the build** (`reads/`) and a DuckDB
+table is **materialized** (`database_tables/`), so the entry runs anywhere and later edits to the
+original don't reach it (refresh with the `ledger` skill's `rebase --swap`). SQLite and Postgres tables stay
+**live**: each run reads the table as it is, and `check-sources` can detect drift. Use absolute
+paths anyway; the build hash embeds them. The backend extra must be in the script's `dependencies`
+(and installed wherever you run `xorq` against it), else `xo.duckdb` / `xo.sqlite` / `xo.postgres`
 raise `ModuleNotFoundError`.
 
 | Source | `expr = …` (in a build script) | Note |
 |---|---|---|
-| CSV / Parquet | `xo.deferred_read_csv("/abs/data.csv")` / `xo.deferred_read_parquet("/abs/data.parquet")` | records the path; nothing materialized |
-| SQLite | `xo.sqlite.connect("/abs/app.db").table("<t>")` | connection embedded as a profile |
-| DuckDB | `xo.duckdb.connect("/abs/wh.duckdb").table("<t>")` | also materializes the table to `database_tables/*.parquet` |
+| CSV / Parquet | `xo.deferred_read_csv("/abs/data.csv")` / `xo.deferred_read_parquet("/abs/data.parquet")` | bundled into the build (`reads/`) |
+| SQLite | `xo.sqlite.connect("/abs/app.db").table("<t>")` | live; connection embedded as a profile |
+| DuckDB | `xo.duckdb.connect("/abs/wh.duckdb").table("<t>")` | materialized to `database_tables/*.parquet` |
 | Postgres | a `Profile` with `${VAR}` refs (below) | refs recorded, not secrets — safe to commit |
 
 **Postgres** — build the connection from a `Profile` whose secrets are **`${VAR}` references**, never
@@ -52,12 +66,12 @@ expr = profile.get_con().table("<table_name>")   # ${...} resolved here, from th
 Run **VERIFY** (essentials). Expect kind **`source`**. Two ways to preview rows:
 
 ```bash
-xorq run "$(cat bp.txt)" -o - -f json --limit 5                  # current env, universal
-xorq catalog run <alias> --use-this-venv -o - -f json --limit 5  # via the catalogued entry
+xorq catalog run <alias> -o - -f csv --limit 5                   # in the entry's own environment
+xorq catalog run <alias> --use-this-venv -o - -f csv --limit 5   # faster, in the current env
+xorq run "$(cat bp.txt)" -o - -f csv --limit 5                   # the build dir, current env
 ```
 
-**DuckDB caveat (0.3.29):** `catalog run` can't locate a materialized DuckDB entry's parquet — preview
-those with `xorq run "$(cat bp.txt)"` instead.
+Expect rows, not just a header: an unreadable input can come back as an empty result with exit 0.
 
 ## Several sources
 
@@ -66,13 +80,12 @@ One `source` entry per file/table — run BUILD-ADD once per source, **one `cata
 ## Pitfalls (ingest-specific; shared ones are in the essentials)
 
 - **Missing driver** → install the `xorq[<backend>]` extra (above).
-- **`catalog add` environment** → run from a dir with `pyproject.toml` + a lockfile (`uv.lock` /
-  `requirements.txt`) in a wheel-buildable env. `No module named 'packaging'` = xorq's wheel-bundling
-  path imports `packaging` without declaring it (0.3.29) — `pip install packaging` (essentials install
-  line includes it).
-- **Relative paths** → builds embed the path; use absolute paths for portable entries.
+- **Plain `xorq build` + `catalog add` outside a project** → *neither requirements.txt nor uv.lock
+  found*; use `xorq uv build --pep723` (essentials).
+- **Relative paths** → builds embed the path; use absolute paths.
+- **A remote CSV (https URL)** reads with `deferred_read_csv("<url>")`, stays remote (not bundled) and is probed by
+  `check-sources`.
 - **Postgres secrets** → `${VAR}` references in the `Profile`, never literal passwords.
-- **DuckDB `catalog run`** → broken for materialized entries in 0.3.29; preview with `xorq run`.
 
 ## Arguments
 

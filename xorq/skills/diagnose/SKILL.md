@@ -1,5 +1,6 @@
 ---
-description: Diagnose xorq runs and work with caching — read the always-on run logs (status, error, per-phase timings, output size), confirm cache hits/misses without any collector, and add/choose/invalidate caches. Use when a run failed, a re-run is unexpectedly slow or serves stale data, the user wants to cache a pipeline or avoid recomputing an expensive step, or asks whether/why the cache is (not) working; for composing or running entries themselves use composer / catalog-explore.
+name: diagnose
+description: Diagnoses Xorq runs and caching. Reads the always-on run logs (status, error, per-phase timings, output size), confirms cache hits and misses without any collector, and adds, chooses or invalidates caches. Use when a run failed, a re-run is unexpectedly slow or serves stale data, the user wants to cache a pipeline or avoid recomputing an expensive step, or asks whether/why the cache is (not) working; for composing or running entries use composer / catalog-explore, for freezing caches into an entry (pin) use ledger.
 ---
 
 # Diagnose — Run Logs, Cache Hits, and Telemetry
@@ -52,33 +53,27 @@ OTEL_EXPORTER_CONSOLE_FALLBACK=1 xorq run-cached <build_path> -o /tmp/out.parque
 First run prints `0` (miss → cache populated); an identical second run prints `1` (hit). From Python,
 introspect directly: `expr.ls.get_key()`, `expr.ls.exists()`, `expr.ls.get_cache_path()`.
 
-## Adding a cache — where and which
+## Caching a whole build at run time
 
-**Where:** `.cache()` snapshots its input — place it at the *expensive prefix boundary* (after the
-remote read / join / fit, before cheap downstream shaping), not on the final expression. In build
-scripts: `expr = expensive_part.cache().select(...)`; in `ml` fits, pass `cache=` so recovery hits
-cache instead of refitting. To cache a whole build at run time, no script change is needed:
+Where a `.cache()` belongs in an expression, and which cache class to use, is decided in the
+`conventions` skill ([caching reference](../conventions/reference/caching.md)). To cache a whole
+build at run time, no script change is needed:
 
 ```bash
-xorq run-cached <build_path> --cache-type <type> [--ttl <seconds>] [--cache-dir <path>]
+xorq run-cached <build_path> --cache-type <modification-time|snapshot> [--ttl <seconds>] [--cache-dir <path>]
 ```
 
-**Which strategy** (`xorq.caching` classes / `--cache-type`):
-
-| You want | Strategy / class |
-|----------|------------------|
-| Re-run when source files **or** expr change (safe default) | `modification-time` / `ParquetCache` |
-| Pin a result; refresh only when the expr changes | `snapshot` / `ParquetSnapshotCache` |
-| Pin, but refresh every N seconds | `--ttl N` / `ParquetTTLSnapshotCache` |
-| Cache as a table **in the source backend** (no local parquet) | `SourceCache` / `SourceSnapshotCache` |
-| Share the cache across machines via GCS | `GCSCache` |
+`modification-time` (the default) recomputes when a source file or the expression changes;
+`snapshot` only when the expression changes; `--ttl N` refreshes a snapshot every N seconds.
 
 ## Inspecting and invalidating
 
-Cache files live at `<XORQ_CACHE_DIR>/parquet/letsql_cache-*.parquet` (default `~/.cache/xorq`;
-snapshot keys contain `snapshot-`). There is **no `xorq cache` subcommand** — to force a refresh,
-delete the entry's parquet file (its name is the key from `expr.ls.get_key()`), or the whole
-`parquet/` dir to start clean.
+Cache files live at `<XORQ_CACHE_DIR>/parquet/xorq_cache-*.parquet` (default `~/.cache/xorq`;
+snapshot keys contain `snapshot-`; older Xorq versions wrote `letsql_cache-*`).
+`xorq catalog show <alias>` prints the entry's `Cache key:`. There is **no `xorq cache` subcommand**:
+to force a refresh, delete that parquet file (the key is also `expr.ls.get_key()`), or the whole
+`parquet/` dir to start clean. To freeze a cache so it never refreshes, `pin` it into a new entry
+(the `ledger` skill).
 
 ## Full OTel (rarely needed)
 
@@ -107,4 +102,4 @@ scope here; `meta.json.otel_trace_id` links a run to its trace if one exists.
 `$ARGUMENTS`: a build path, entry alias, or expr hash to diagnose, and/or what's being investigated
 (failure, slowness, staleness, cache verification).
 
-Docs: full CLI + Python API index at <https://docs.xorq.dev/llms.txt>.
+Docs: full CLI + Python API index at <https://xorq.dev/opensource/llms.txt>.

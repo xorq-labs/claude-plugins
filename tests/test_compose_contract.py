@@ -16,7 +16,7 @@ Pins:
 
 Source data is tests/data/customers.csv. `catalog add` builds a wheel of this project, so tests
 run from the repo root in a wheel-buildable env; row checks use `--use-this-venv` (offline).
-Verified against xorq 0.3.29.
+Verified against xorq 0.5.3.
 """
 
 from __future__ import annotations
@@ -157,3 +157,44 @@ def test_dry_run_previews_without_cataloguing(xorq_bin: str, compose_cat: Path) 
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert _kinds(xorq_bin, compose_cat) == before, "dry-run must not add an entry"
+
+
+def test_join_and_union_catalog_expr_entries(xorq_bin: str, compose_cat: Path) -> None:
+    """§C: `catalog join` / `catalog union` build and catalog an `expr` entry in one step (no
+    build script). Their `composed_from` does not name their own inputs: it only carries what a
+    composed input was itself composed from (here `customers`, via `by-state`), so the skills
+    point at `lineage` for their provenance."""
+    c = ("catalog", "-p", compose_cat)
+    # reproducible wheels, as in _build_add: join composes the entries' bundles
+    r = _run(xorq_bin, *c, "compose", "customers", "-c",
+             "source.group_by('state').agg(n=source.customer_id.count())", "-a", "by-state",
+             env={"SOURCE_DATE_EPOCH": "0"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = _run(xorq_bin, *c, "join", "customers", "by-state", "--on", "state", "--how", "left",
+             "-a", "customers-with-n", env={"SOURCE_DATE_EPOCH": "0"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    rows = _run(xorq_bin, *c, "run", "customers-with-n", "--use-this-venv",
+                "-o", "-", "-f", "json", "--limit", "3").stdout
+    got = [json.loads(l) for l in rows.splitlines() if l.strip().startswith("{")]
+    assert got and "n" in got[0] and "age" in got[0], got
+
+    r = _run(xorq_bin, *c, "union", "customers", "customers", "-a", "doubled", env={"SOURCE_DATE_EPOCH": "0"})
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    meta = lambda a: json.loads(_run(xorq_bin, *c, "show", a, "--json").stdout)["expr_metadata"]
+    assert meta("customers-with-n")["kind"] == "expr" and meta("doubled")["kind"] == "expr"
+    joined_from = {e["alias"] for e in meta("customers-with-n").get("composed_from") or []}
+    assert "by-state" not in joined_from, joined_from
+    assert meta("by-state")["composed_from"][0]["alias"] == "customers"
+
+
+def test_cache_in_code_needs_deferred_columns(xorq_bin: str, compose_cat: Path) -> None:
+    """Pitfall: after `.cache()` inside `-c`, `source.<col>` belongs to the uncached relation;
+    `xo._.<col>` works."""
+    c = ("catalog", "-p", compose_cat, "compose", "customers")
+    bad = _run(xorq_bin, *c, "-c", "source.cache().group_by('state').agg(n=source.customer_id.count())",
+               "-a", "bad-cache")
+    assert bad.returncode != 0 and "another relation" in bad.stdout + bad.stderr
+    good = _run(xorq_bin, *c, "-c", "source.cache().group_by('state').agg(n=xo._.customer_id.count())",
+                "-a", "good-cache")
+    assert good.returncode == 0, good.stdout + good.stderr

@@ -14,5 +14,5 @@ Today it ships one plugin, `xorq`, and is structured for additional future skill
 
 ### xorq
 
-Build, version, and run composable data expressions from Claude Code using the xorq CLI.
+Build, version, run and maintain composable data expressions from Claude Code using the `xorq` CLI.
 See [xorq/README.md](./xorq/README.md) for prerequisites, installation, and details.
