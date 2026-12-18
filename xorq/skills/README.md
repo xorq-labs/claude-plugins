@@ -64,7 +64,7 @@ Originates new Source entries in a Xorq catalog from raw data, such as local or 
 
 Sets up, shares and maintains Xorq ledgers (catalogs) as git repositories. Creates a ledger as its own repo with a remote, as a submodule pinned inside a project repo, or as a personal named catalog; clones, pulls, pushes and batches changes; keeps entries current after their sources move (check-sources, rebase with renamed columns, swapped tables or refreshed files, moving aliases onto a new version); and pins or unpins caches. Teaches the conventions: what to commit, which ledger commit a project pins, release aliases, CI drift checks, no secrets.
 
-**Use when** the user wants a new ledger or catalog, to put a ledger in a git repo or share it, to clone a teammate's ledger, when a run fails after a table or file changed, to publish a new version under an alias, or to freeze an entry's caches.
+**Use when** the user wants a new ledger or catalog, to put a ledger in a git repo or share it, to clone a teammate's ledger, when a run fails or its numbers look off after a table or file changed, to publish a new version under an alias, or to freeze an entry's caches.
 
 **Reference files:** none
 

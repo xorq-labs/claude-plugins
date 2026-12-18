@@ -124,7 +124,7 @@ split buys is a fold re-run or inspected alone. `xorq catalog union <fold entrie
 stacks them too, but records no `composed_from`.
 
 **When:** whenever out-of-fold scores feed a comparison, a chart or a dashboard, which is every
-model-selection task. Small data does not change it. The out-of-time fit (fit on the train window,
+model-selection task (`deferred_cross_val_score` in the `ml` skill is for a quick in-session number). Small data does not change it. The out-of-time fit (fit on the train window,
 score the test window) is its own entry per model, `<model>-oot`, not a sixth branch of the fold
 union.
 

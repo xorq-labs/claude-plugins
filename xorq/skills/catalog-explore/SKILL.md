@@ -11,7 +11,7 @@ This is also the **verification vocabulary** the other skills lean on (the essen
 after an `ingest` / `composer` / `ml` build, confirm the result with `list --kind`, `schema`, `show`,
 and a `run` preview.
 
-**Read-only commands only:** `info` · `list` · `list-aliases` · `show` · `schema` · `lineage` ·
+**Read-only commands only:** `info` (without `-u … -r`, which commits a submodule) · `list` · `list-aliases` · `show` · `schema` · `lineage` ·
 `check-sources` · `log` · `check` · `default` (no flags) · `run` (executes, adds nothing). **Never**
 `add` / `remove` / `add-alias` / `remove-alias` / `compose` / `join` / `union` / `rebase` / `pin` /
 `unpin` / `init` / `clone` / `pull` / `push` / `sync` / `set-remote`; those mutate (to create entries

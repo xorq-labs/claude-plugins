@@ -1,6 +1,6 @@
 ---
 name: ledger
-description: Sets up, shares and maintains Xorq ledgers (catalogs) as git repositories. Creates a ledger as its own repo with a remote, as a submodule pinned inside a project repo, or as a personal named catalog; clones, pulls, pushes and batches changes; keeps entries current after their sources move (check-sources, rebase with renamed columns, swapped tables or refreshed files, moving aliases onto a new version); and pins or unpins caches. Teaches the conventions: what to commit, which ledger commit a project pins, release aliases, CI drift checks, no secrets. Use when the user wants a new ledger or catalog, to put a ledger in a git repo or share it, to clone a teammate's ledger, when a run fails after a table or file changed, to publish a new version under an alias, or to freeze an entry's caches.
+description: Sets up, shares and maintains Xorq ledgers (catalogs) as git repositories. Creates a ledger as its own repo with a remote, as a submodule pinned inside a project repo, or as a personal named catalog; clones, pulls, pushes and batches changes; keeps entries current after their sources move (check-sources, rebase with renamed columns, swapped tables or refreshed files, moving aliases onto a new version); and pins or unpins caches. Teaches the conventions: what to commit, which ledger commit a project pins, release aliases, CI drift checks, no secrets. Use when the user wants a new ledger or catalog, to put a ledger in a git repo or share it, to clone a teammate's ledger, when a run fails or its numbers look off after a table or file changed, to publish a new version under an alias, or to freeze an entry's caches.
 ---
 
 # Ledger: Set Up, Share and Maintain Ledgers
@@ -29,8 +29,8 @@ shared**.
 | A project whose code depends on specific entries | **a submodule** of the project repo, pinned to a ledger commit | `xorq catalog -u <ledger-url> -r . info` (section 3) |
 | One person's scratch work | a **named catalog** under `~/.local/share/xorq/catalogs/` | `xorq catalog -n <name> init` |
 
-Recommend one and ask (interactive); non-interactively, a project repo gets the submodule and
-anything else a named catalog. Don't create a plain `-p ./ledger` **inside** another git repo: it
+Recommend one and ask (interactive); non-interactively, a named catalog (the essentials): a
+submodule needs a ledger remote URL that only the user can give. Don't create a plain `-p ./ledger` **inside** another git repo: it
 becomes a nested repo the project's git can't track. Use `-r` (a submodule) or keep it outside.
 
 One ledger per team or domain, not per project or per question: projects share entries by alias,
@@ -45,7 +45,8 @@ xorq catalog -p ./payments-ledger add "$(cat bp.txt)" -a payments     # commits,
 
 Every mutating command (`add`, `compose`, `join`, `union`, `add-alias`, `remove-alias`, `rebase`,
 `pin`) pulls, commits and pushes by default. Add `--no-sync` to batch several changes into one
-explicit push:
+explicit push. A push publishes to everyone on the remote, so confirm before the first one in a
+session (interactive) or leave it to the user:
 
 ```bash
 xorq catalog -p ./payments-ledger add-alias <entry-hash> payments-prod --no-sync
@@ -60,7 +61,7 @@ one). Teammates get their own copy with `xorq catalog clone <git-url> -p <path>`
 
 Attach the ledger's **remote** to the project with `-u <ledger-url> -r <project-root>`. Xorq clones it
 to `<project>/.xorq/catalogs/<repo-name>`, records it as a submodule with that URL, and commits it in
-the project. A ledger that doesn't exist yet is created and pushed first (`-u` can't attach an empty
+the project: a commit in the user's code repo, so say so before running it. A ledger that doesn't exist yet is created and pushed first (`-u` can't attach an empty
 remote):
 
 ```bash
@@ -86,8 +87,8 @@ xorq catalog -u git@github.com:acme/payments-ledger.git -r . info
 - **Teammates clone the project with its ledger** using `git clone --recurse-submodules
   <project-url>` (or `git submodule update --init` in an existing clone). Reading works at once.
 - **Before writing from such a clone, check out a branch.** git leaves a recursively cloned submodule
-  on a detached HEAD, and a mutating command refuses with *requires a checked-out branch; HEAD is
-  detached*: `git -C .xorq/catalogs/payments-ledger switch main`. (The checkout `-u … -r .` made is
+  on a detached HEAD. A mutating command refuses with *requires a checked-out branch; HEAD is
+  detached*, but with `--no-sync` it commits onto the detached HEAD, on no branch. Switch first: `git -C .xorq/catalogs/payments-ledger switch main`. (The checkout `-u … -r .` made is
   already on `main`.)
 
 ## 4. Conventions
@@ -178,6 +179,8 @@ online-disputes
 | 1 | a name did not resolve |
 
 It reports and never repairs, and never infers a rename: it prints both schemas and lets you decide.
+Drift is usually silent at run time: after a renamed SQLite column, `catalog run` still exits 0 and
+returns live rows under the recorded column names, so a run that works proves nothing.
 `--json` gives a machine-readable verdict (`state`, `exit_code`, per-entry `leaves`), which suits CI
 after `dbt build` or any load job. Run it before trusting an entry you did not build.
 
@@ -207,10 +210,11 @@ Rerun it with a Xorq on that Python, plus the source's backend extra, from any d
 uv run --no-project --python 3.13 --with 'xorq[sqlite]>=0.5.3' xorq catalog -p <ledger> rebase <alias> …
 ```
 
-Prefer that to `--ignore-venv-mismatch`. **Always repair drift with `rebase`, never by rebuilding the
-entry by hand:** only a rebase records the ancestor (`Rebased from:`) and keeps the recorded
-expression. **Never `remove` entries to tidy up**; an unused entry costs nothing, and the history is
-the audit trail.
+Prefer that to `--ignore-venv-mismatch`. **Repair drift with `rebase`, not by rebuilding the entry by
+hand:** only a rebase records the ancestor (`Rebased from:`) and keeps the recorded expression.
+Rebuild only where rebase cannot: an exit-4 conflict `--rename` doesn't resolve, or a bundled DuckDB
+table (section 6). **Never `remove` entries to tidy up**; an unused entry costs nothing, and the
+history is the audit trail. Scratch aliases you made this session go with `remove-alias`.
 
 | Exit | Meaning | Next step |
 |---|---|---|
@@ -250,7 +254,7 @@ following the rename. Rebase never guesses one.
   NEW's bytes:
 
 ```bash
-ls <build_dir>/reads/                      # e.g. bd9d3cf94fcc67c25c8a00c13524e18a.csv
+xorq catalog show <alias> --raw | grep read_path   # e.g. read_path: reads/bd9d3cf94fcc67c25c8a00c13524e18a.csv
 xorq catalog rebase <alias> --swap reads/bd9d3cf94fcc67c25c8a00c13524e18a.csv /abs/new/data.csv \
   --move-aliases
 ```

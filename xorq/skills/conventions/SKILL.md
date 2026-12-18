@@ -10,8 +10,9 @@ them, each re-runnable by name, each one concept. This skill decides **what the 
 mechanics live in `composer`, `ingest`, `ml`, `builder`, `diagnose`,
 `catalog-explore` and `ledger`.
 
-**Required step: before the first compose, script or build, write the decomposition table** in your
-reply or plan, one row per entry:
+**Required step for a task of more than one entry (a model task counts: source, model, metrics):
+before the first compose, script or build, write the decomposition table** in your reply or plan,
+one row per entry:
 
 `# | Layer | Alias | Unit | Reads | Command | Cache / params`
 
@@ -29,7 +30,8 @@ rules below and the checklist at the end, then build the rows, sources first.
 3. **Compose before you script.** One base alias plus an expression is `xorq catalog compose`; a
    script only when compose cannot say it (below).
 4. **Keep results explicitly.** `xorq catalog run … -o - -f csv` catalogs nothing; a figure you
-   state lives in an entry you composed and named. Remove dead scratch before calling it done.
+   state lives in an entry you composed and named. Remove scratch aliases you made this session
+   (`remove-alias`) before calling it done; entries stay (the `ledger` skill).
 5. **Cache after the expensive work; a `xo.param` only on a terminal entry** nothing composes over.
 6. **A metric stays raw**: counts, sums, unrounded rates. Rounding, ×100 and `*_pct` columns belong
    to the answer or the prose.
@@ -124,7 +126,8 @@ Chain composes (metric over conformed, answer over metric) rather than one long 
 | a dependency, a UDF, a model, a builder | a PEP 723 script (`ml`, `builder`) |
 | one shape over several sources | an unbound transform (`composer`) |
 
-`catalog join` and `catalog union` embed both upstreams but record no `composed_from`; a script
+`catalog join` and `catalog union` embed both upstreams but record no `composed_from` of their own
+(only what a composed input already carried); a script
 that uses `cat.load` records both aliases there. A `xo.param` is not a reason for a script: compose
 code may declare one inline. A script costs minutes, so it should produce a reusable conformed or
 metric entry, never a one-off answer, and it loads aliases instead of re-implementing them.
@@ -152,6 +155,7 @@ Where, which class and what is already cached: [reference/caching.md](reference/
 
 **Params** (`xo.param(name, dtype, default=…)`, bound with `-p name=value` on `catalog run` /
 `run-cached`) belong only on a **terminal** entry: a reusable report shape that nothing composes over.
+It is a fifth row type above the answers, layer `report` in the table, and most tasks have none.
 On Xorq 0.5.3 a compose over a param'd entry builds and the param still binds downstream, but every
 reader then depends on a value nobody named. So: no param on a metric or answer entry; the window is
 a literal in the compose, named in the alias (`open-accounts-2026-06`); two windows are two aliases.
@@ -181,7 +185,9 @@ it was made from or when.
 
 ## Verifying a stated figure
 
-Every number you state comes from a cell of a named entry. In the reply, name the alias **and** the
+Every number you state comes from a cell of a named entry. Reading a row off an entry's own output
+(which state is highest in a metric that holds every state) counts; a number computed anywhere else
+does not. In the reply, name the alias **and** the
 entry hash it resolved to (`xorq catalog list-aliases`, `xorq catalog show <alias>`), then re-run
 that entry and read the figure off its output:
 

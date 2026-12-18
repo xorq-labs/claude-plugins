@@ -70,7 +70,7 @@ now — but we recommend creating your own for your data.* Ask one `AskUserQuest
   (or `-n <name>`). If they'd rather not have a global named catalog, create it **in the project** instead
   (in a git repo as a submodule attached from the ledger's remote, `xorq catalog -u <ledger-url> -r .`,
   then `-p .xorq/catalogs/<repo-name>`; the `ledger` skill), or `xorq catalog -p ./<name> init` outside one (keeps the data with the
-  project, out of `~/.local/share`). If no catalog at all, use the built-in `default`.
+  project, out of `~/.local/share`).
 
 A named catalog's default is **session-only** via `XORQ_DEFAULT_CATALOG=<name>` per command — never
 persist with `xorq catalog default --set` (machine-global, leaks into every other shell/project/CI);

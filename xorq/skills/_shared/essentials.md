@@ -10,7 +10,7 @@ names) → `conventions`; raw data into a first entry → `ingest`; new entry fr
 transform, join, union) → `composer`; look without changing anything (list, schema, lineage, drift
 check) → `catalog-explore`; a source changed or a definition needs a new version (`check-sources`,
 `rebase`, moving aliases, `pin`), or setting up / sharing a ledger → `ledger`; models → `ml`; fitted-pipeline and custom builder entries →
-`builder`; failed / slow / stale runs, caching and `pin` → `diagnose`.
+`builder`; failed / slow / stale runs and run-time caching → `diagnose`.
 
 ## Contents
 
@@ -21,7 +21,8 @@ check) → `catalog-explore`; a source changed or a definition needs a new versi
 
 ## Environment (check first)
 
-If `xorq` isn't on PATH (`command -v xorq`): interactively, ask before creating a venv;
+If `xorq` isn't on PATH (`command -v xorq`), or `xorq --version` is below 0.5.3 (the skills describe
+0.5.3): interactively, ask before creating a venv;
 non-interactively, create one. Python 3.10–3.13; install the extras for everything the skills
 cover in one go — not just the one the task seems to need:
 
@@ -42,7 +43,7 @@ Resolve **which catalog** you operate on, then use the least-verbose correct for
 
 1. **A default is set → bare commands.** If `xorq catalog default` (read-only) reports a name the
    *user* set (their `XORQ_DEFAULT_CATALOG` / profile), just run `xorq catalog list` — no flags. This
-   is the ideal.
+   is the ideal. `(source: built-in)` is not one the user set: go on to case 2 or 3.
 2. **No default, but a catalog already exists → adopt it; don't create another.** A just-cloned remote
    (`xorq catalog -u <url>`), a discovered repo-local `catalog.yaml`, or an existing named catalog all
    count. **Surface it and confirm** rather than using it silently: interactively, ask *"Use catalog
@@ -56,11 +57,12 @@ Resolve **which catalog** you operate on, then use the least-verbose correct for
    one unilaterally.** Interactively, **ask BEFORE creating** (`AskUserQuestion`): *"Create a named
    catalog `<repo-name>` for your data?"* (recommended; name editable). On yes,
    `xorq catalog -n <name> init` it once, then prefix every command `XORQ_DEFAULT_CATALOG=<name>`
-   (or `-n <name>`). If the user declines a named catalog, put it **in the project**: inside a git
-   repo as a submodule attached from the ledger's remote (`xorq catalog -u <ledger-url> -r . info`, then
-   `-p .xorq/catalogs/<repo-name>` on each command; the `ledger` skill has the steps, including a
-   project with no remote yet), outside one with `xorq catalog -p ./<name> init` and `-p ./<name>`. Only non-interactively do you create the named
-   catalog (repo name) without asking.
+   (or `-n <name>`). If the user declines a named catalog, put it **with the project**: inside a git
+   repo, as a submodule attached from a ledger remote they give you (`xorq catalog -u <ledger-url> -r . info`,
+   then `-p .xorq/catalogs/<repo-name>`; the `ledger` skill), or with no remote yet in a sibling
+   directory (`xorq catalog -p ../<name> init`), never nested inside the repo; outside a git repo,
+   `xorq catalog -p ./<name> init`. Non-interactively, create the named catalog (repo name) without
+   asking; never a submodule, which needs a remote URL only the user can give.
 4. **A second / non-default catalog in the same shell → target it explicitly**, before the subcommand:
    `-n <name>` (named) or `-p <path>` (path) — e.g. `xorq catalog -p ./other list`.
 
@@ -90,8 +92,8 @@ xorq uv build --pep723 <script.py> --builds-dir builds_<x> --emit-build-path-to 
 xorq catalog add "$(cat bp.txt)" -a <alias>
 ```
 
-`xorq uv build --pep723` resolves the header's dependencies into the build, so `catalog add` works
-from any directory. (A plain `xorq build` needs a project with `pyproject.toml` and a lockfile:
+`xorq uv build --pep723` resolves the header's dependencies into the build, so the entry runs
+anywhere. `bp.txt` holds a path relative to where you built: run `catalog add` from that directory. (A plain `xorq build` needs a project with `pyproject.toml` and a lockfile:
 `catalog add` refuses it otherwise with *neither requirements.txt nor uv.lock found*.) `-e <name>`
 picks a variable other than `expr`. `--builds-dir` isolates the build hash; `--emit-build-path-to`
 captures the path without parsing stdout; **add one entry at a time** (git/annex isn't
@@ -129,9 +131,13 @@ xorq catalog run <alias> -o - -f json --limit 5     # expect rows, not just a he
   xorq …`; the `ledger` skill); `pin` / `unpin` also
   need a project dir (`pyproject.toml`), so pin through a PEP 723 script instead (the `ledger` skill).
 - **One catalog op at a time** — concurrent adds corrupt the catalog.
-- **Identical `requirements.txt`** across entries built together — isolated builds merge their bundles.
-- **Inside `-c`, after `.cache()`, refer to columns as `xo._.<col>`**: `source.<col>` belongs to the
-  uncached relation (*belong to another relation*).
+- **Identical `requirements.txt`** across entries composed together: a compose over several entries
+  refuses with *requirements.txt differs across entries* (`conventions/reference/unit-kinds.md`).
+- **Inside `-c`, after `.cache()` or a `filter`, refer to columns as `xo._.<col>`**: `source.<col>`
+  belongs to the relation before it (*belong to another relation*).
+- **Writes to a ledger with a remote push to it** (the `ledger` skill): before the first write to a
+  shared ledger in a session, say so and confirm (interactive), or use `--no-sync` and leave the push
+  to the user.
 - **`-c` is sandboxed** to `source` / `xo` / `ibis` (xorq's vendored ibis, `xorq.vendor.ibis`) — no
   imports, no builtins, no dunders.
 

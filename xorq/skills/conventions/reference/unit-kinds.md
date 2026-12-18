@@ -82,7 +82,7 @@ entries an entry was built from. Measured on 0.5.3:
 | `xorq catalog compose` | the base entry, by hash and alias |
 | a script that loads each input with `cat.load(alias)` (`Catalog.load`) | every loaded alias |
 | a script that loads with `cat.get_catalog_entry(alias, maybe_alias=True).expr` (or `load_expr`) | not the loaded alias: null for a source entry, and for a composed entry the entry *it* was composed from, because its chain is inlined |
-| `xorq catalog join` / `xorq catalog union` | null |
+| `xorq catalog join` / `xorq catalog union` | not its own inputs: null over sources, and only what a composed input already carried |
 
 When it is null, `xorq catalog lineage <alias>` still shows the reads, but not which aliases they
 came from. Prefer `cat.load` in scripts so the entry names its inputs.

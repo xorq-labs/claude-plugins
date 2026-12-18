@@ -2,7 +2,7 @@
 
 The plugin's one home for deciding **where** a cache goes and **which** class to use. Run logs,
 confirming a hit or miss, and invalidating a parquet are the diagnose skill; `pin` (freezing an
-entry's caches into a self-contained entry) is there too.
+entry's caches into a self-contained entry) is the ledger skill.
 
 A cache in Xorq is a **node in the expression**, not a runtime flag. `.cache(c)` wraps the relation
 beneath it; the key is the content hash of that relation; on a miss the rows are written to

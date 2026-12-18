@@ -14,8 +14,10 @@ new data.
 
 **Boundary.** This skill owns the **model** workflow (fit, predict, score, validate, version). A
 `FittedPipeline` is one kind of **ExprBuilder**; the generic tag and round-trip machinery (custom
-handlers) is the **`builder`** skill. Read-only inspection is **`catalog-explore`**; cache and `pin`
-diagnosis is **`diagnose`**.
+handlers) is the **`builder`** skill. Read-only inspection is **`catalog-explore`**; cache hits and misses are
+**`diagnose`**; `pin` is **`ledger`**. A model task is several entries (source, model, metrics): plan
+it with **`conventions`**, where the input is a `source-*` entry loaded with `catalog.load`; reading a
+file in the fit script is for a one-off model nobody else reads.
 
 ## Rules
 
@@ -30,7 +32,8 @@ diagnosis is **`diagnose`**.
 - **Pass `features=` as a tuple** (it defaults to every non-target column, which sweeps in `id` and
   `split`), and **seed every estimator** (`random_state=`) so builds and recoveries reproduce.
 - **Cache the fit** (`cache=ParquetCache.from_kwargs()`) so re-runs and recoveries read the model from
-  cache instead of refitting.
+  cache instead of refitting. `ParquetCache` keys on modification time, so the model refits when
+  its data changes: the one exception to the conventions' snapshot default.
 - **Report metrics the engine emits.** Headline numbers are aggregate columns you run and read
   (Section C), not arithmetic done in prose.
 - **Compare models one at a time:** build, add and score each model before starting the next.

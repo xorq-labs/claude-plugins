@@ -33,7 +33,7 @@ expr = xo.deferred_read_csv("/abs/data.csv")
 table is **materialized** (`database_tables/`), so the entry runs anywhere and later edits to the
 original don't reach it (refresh with the `ledger` skill's `rebase --swap`). SQLite and Postgres tables stay
 **live**: each run reads the table as it is, and `check-sources` can detect drift. Use absolute
-paths anyway; the build hash embeds them. The backend extra must be in the script's `dependencies`
+paths anyway; a relative one resolves against wherever the build runs. The backend extra must be in the script's `dependencies`
 (and installed wherever you run `xorq` against it), else `xo.duckdb` / `xo.sqlite` / `xo.postgres`
 raise `ModuleNotFoundError`.
 
@@ -82,7 +82,9 @@ One `source` entry per file/table — run BUILD-ADD once per source, **one `cata
 - **Missing driver** → install the `xorq[<backend>]` extra (above).
 - **Plain `xorq build` + `catalog add` outside a project** → *neither requirements.txt nor uv.lock
   found*; use `xorq uv build --pep723` (essentials).
-- **Relative paths** → builds embed the path; use absolute paths.
+- **Relative paths** resolve against the build's working directory; use absolute paths. The hash
+  follows a local file's content, not its path: the same bytes from another path are the same entry
+  (`catalog add` says *already exists*; move the alias with `add-alias`, the `ledger` skill).
 - **A remote CSV (https URL)** reads with `deferred_read_csv("<url>")`, stays remote (not bundled) and is probed by
   `check-sources`.
 - **Postgres secrets** → `${VAR}` references in the `Profile`, never literal passwords.

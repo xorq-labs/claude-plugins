@@ -35,8 +35,8 @@ adds Consumers.
   `xorq uv build --pep723` → `xorq catalog add` (→ `add-alias` when the entry already exists).
 - **Cache**: `none`, `crossing cache` (local load in a script), `run-cached once` (a shared
   rollup), or a stated reason ([caching.md](caching.md)). Never on a source row.
-- **Params**: `xo.param` names, each with a default, only on a terminal row nothing composes over.
-  Never on a source, metric or answer row.
+- **Params**: `xo.param` names, each with a default, only on a terminal `report` row nothing
+  composes over. Never on a source, conformed, metric or answer row.
 - **Consumers**: later rows, a chart, the reply, the next task. A conformed or metric row with one
   consumer is a candidate to fold; a row with none is scratch.
 

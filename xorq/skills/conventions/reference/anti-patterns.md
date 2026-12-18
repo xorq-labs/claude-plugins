@@ -62,8 +62,8 @@ later task answered Maryland vs California from an earlier task's `gap` entry wh
 California and Vermont.
 
 **Fix:** `xorq catalog run <alias> -c '…' -o - -f csv --limit N` for looks; it catalogs nothing.
-Compose only what the reply cites, under a descriptive name. Remove dead scratch
-(`xorq catalog remove-alias`, `xorq catalog remove`) before reporting done.
+Compose only what the reply cites, under a descriptive name. Remove scratch aliases you made
+(`xorq catalog remove-alias`) before reporting done; entries stay (the `ledger` skill).
 
 ## Generic names
 
@@ -121,7 +121,7 @@ entry, and the entry's lineage shows one source, so the provenance reads as legi
 ## Cache in the wrong place
 
 **Seen:** `.cache()` on a raw warehouse table (pulled the whole table local); `.cache()` on a tagged
-builder expression (the cache at the root made the entry a `source`, so `.ls.builder` was gone); a bare `.cache()`
+builder expression (the cache at the root catalogs the entry as kind `source`, not `expr_builder`); a bare `.cache()`
 with no class (an in-process table nothing reuses).
 
 **Fix:** cache beneath a builder, never on it; always pass a cache object such

@@ -64,14 +64,16 @@ xorq catalog union <entry> <entry> [<entry> …] [--distinct] -a <alias>  # iden
 
 `--how` is `inner` (default), `left`, `right`, `outer`, `semi`, `anti` or `cross`; `--lname` /
 `--rname` rename clashing non-key columns. Shape the result further with `compose <alias> -c …`.
-A join across two remote databases may need `--rebind-backends`; more than a join (a UDF, a third
+Inputs on the same backend profile are rebound to one backend by default (`--no-rebind-backends`
+turns it off); more than a join (a UDF, a third
 input, a dependency) is a build script that loads each entry with `cat.load("<alias>")`
 ([conventions build scripts](../conventions/reference/build-scripts.md)).
 
 ## Verify
 
 Run **VERIFY** (essentials). Expect kind **`composed`** (A, B), where `catalog show <alias>` reports
-"Composed from: N", or **`expr`** (C). Join and union don't record their inputs in "Composed from";
+"Composed from: N", or **`expr`** (C). Join and union don't record their own inputs in "Composed
+from" (only what a composed input already carried);
 `catalog lineage <alias>` draws what they read.
 `--dry-run` previews the plan + result schema without building; `compose` otherwise always catalogs
 (to execute without an entry, use `xorq catalog run`).
@@ -79,10 +81,10 @@ Run **VERIFY** (essentials). Expect kind **`composed`** (A, B), where `catalog s
 ## Pitfalls (composer-specific; shared ones are in the essentials)
 
 - **Transforms must be `unbound_expr`** (built over `xo.table(schema=…)`, not real data). A
-  `composed` entry passed as a transform is refused (*has no UnboundTable*), but a **`source`**
-  entry is accepted silently and contributes nothing (0.5.3), so that mistake surfaces only as a
-  missing transformation in the result.
-- **After `.cache()` in `-c`, use `xo._.<col>`**, not `source.<col>` (*belong to another relation*).
+  `source` or `composed` entry passed as a transform is refused (*has no UnboundTable*). The one
+  exception: the base entry repeated as its own transform is accepted and does nothing.
+- **After `.cache()` or a `filter` in `-c`, use `xo._.<col>`**, not `source.<col>` (*belong to another
+  relation*).
 - **Always catalogs** — no build-only mode; use `--dry-run` to preview or `catalog run` to just execute.
 - **`--rename-params entry,old,new`** resolves an unbound-parameter name clash on a specific entry
   (repeatable); only needed when chained transforms collide on a param name.
