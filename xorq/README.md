@@ -1,16 +1,16 @@
-# xorq plugin for Claude
+# Xorq plugin for Claude
 
-A Claude plugin for [xorq](https://github.com/xorq-labs/xorq) — build, version, and run composable data expressions from Claude Code using the xorq CLI.
+A Claude plugin for [Xorq](https://github.com/xorq-labs/xorq): build, version, run and maintain composable data expressions in a catalog (a ledger) from Claude Code, using the `xorq` CLI.
 
 ## Prerequisites
 
-Install xorq:
+Xorq 0.5.3 or later, and [uv](https://docs.astral.sh/uv/) (builds and entries run in their own uv-managed environments):
 
 ```bash
-pip install xorq
+uv tool install 'xorq[examples]>=0.5.3'
 ```
 
-The `xorq` command must be on your `PATH`.
+The `xorq` command must be on your `PATH`. If it isn't, the skills offer to create a project venv.
 
 ## Installation
 
@@ -29,13 +29,18 @@ claude --plugin-dir ./xorq
 
 ## Skills
 
-| Skill | Description |
-|-------|-------------|
-| `/xorq:ingest` | Originate `source` entries from raw data (csv / parquet / db) by building |
-| `/xorq:composer` | Compose catalogued expressions into new `composed` entries |
-| `/xorq:builder` | Work with `ExprBuilder` entries and custom `TagHandler`s |
-| `/xorq:ml` | Fit, version, and run ML models on catalogued data (`FittedPipeline`) |
-| `/xorq:catalog-explore` | Find and inspect catalogs read-only — entries, aliases, schemas, history |
+| Skill | Use it to |
+|-------|-----------|
+| `/xorq:conventions` | Decide how a task breaks into entries (sources, conformed, metric, answer), where caches go, and how aliases are named |
+| `/xorq:ingest` | Bring raw data (CSV / Parquet / URL / DuckDB / SQLite / Postgres) into a catalog as `source` entries |
+| `/xorq:composer` | Derive new entries from catalogued ones: inline code, unbound transforms, `catalog join` / `union` |
+| `/xorq:catalog-explore` | Look without changing anything: entries, aliases, schemas, lineage, drift checks, history |
+| `/xorq:ledger` | Set up and share ledgers as git repos (own repo, project submodule, named), and keep entries current: `check-sources`, `rebase`, alias moves, `pin` |
+| `/xorq:ml` | Fit, version and run scikit-learn pipelines on catalogued data (`FittedPipeline`) |
+| `/xorq:builder` | Round-trip `ExprBuilder` entries (fitted pipelines, custom builders) and write custom `TagHandler`s |
+| `/xorq:diagnose` | Read run logs, confirm cache hits, and fix failed, slow or stale runs |
+
+The generated catalog of skill descriptions is [skills/README.md](skills/README.md); regenerate it with the skill-developer checker (`check_skills.py xorq/skills --write-catalog`).
 
 ## Architecture
 

@@ -1,5 +1,6 @@
 ---
-description: Round-trip xorq ExprBuilders through the catalog — recover the live builder object from a catalogued entry to make new exprs, build/originate builder entries, and author custom TagHandlers so your own objects round-trip. Covers semantic models, fitted pipelines, and custom builders; for fitting/predicting models use the ml skill.
+name: builder
+description: Round-trips Xorq ExprBuilders through the catalog. Recovers the live builder object from a catalogued entry to make new expressions, builds expr_builder entries, and authors custom TagHandlers (registered as entry points) so a team's own domain objects round-trip. Covers fitted pipelines and custom builders. Use when an entry's kind is expr_builder, when the user wants `source.ls.builder`, or wants their own objects to survive cataloguing; for fitting models use ml.
 ---
 
 # Builder — Round-Trip ExprBuilders Through the Catalog
@@ -10,43 +11,32 @@ object from the entry with **`expr.ls.builder`** and call its methods to build n
 the **round-tripping and extension layer** — to/from builder entries, and how to make your own objects
 round-trip. Fitting models lives in **`ml`**; a fitted pipeline shows up here only as one instance.
 
-**One shape, three instances.** Each produces an expr carrying a builder tag; cataloguing it gives an
+**One shape, two instances.** Each produces an expr carrying a builder tag; cataloguing it gives an
 `expr_builder` entry that round-trips the same way:
 
 | Builder | Produce the tagged expr | `expr.ls.builder` returns | Re-build by calling |
 |---|---|---|---|
-| Semantic model (boring-semantic-layer) | `model.query(dimensions=…, measures=…).to_tagged()` | the `SemanticModel` | `.query(…)` |
 | Fitted pipeline (**`ml`**) | `fitted.predict(<data>)` / `.transform(<data>)` — already tagged | the `FittedPipeline` | `.predict(…)` / `.transform(…)` |
 | Custom | `base.tag("<tag>", **metadata)` | your domain object | whatever it exposes |
-
-**Joins (semantic models).** A model may declare `join_one` / `join_many` / `join_cross` relationships
-(authoring is boring-semantic-layer's domain); joined dimensions and measures are **table-prefixed**
-(`<table>.<field>`) in both `.query(...)` and the captured metadata. Round-tripping caveat: a recovered
-**`join_one`** model re-queries cleanly, but re-querying a recovered **`join_many`** model raises a
-dimension-resolution error (bsl 0.3.14) — for a new selection over a one-to-many model, re-run the
-stored query or rebuild from source (**B**) instead of re-querying the recovered object.
 
 
 ## A. Recover and re-query (the RECOVER primitive)
 
-A bare `run` executes the entry's stored query; **RECOVER** recovers the builder and re-parameterizes
+A bare `run` executes the entry's stored expression; **RECOVER** recovers the builder and re-parameterizes
 it — "use an expr builder to make a new expr" — then executes, writing no new entry:
 
 ```bash
 xorq catalog run <builder-entry> \
-  -c 'source.ls.builder.<method>(<params>).to_tagged()' -o - -f json --limit 5
+  -c 'source.ls.builder.<method>(<params>)' -o - -f json --limit 5
 ```
 
-- `<method>(<params>)` is the recovered object's **own API** — `.query(dimensions=[…], measures=[…])`
-  for a semantic model, `.predict(<data>)` / `.transform(<data>)` for a fitted pipeline, or whatever a
-  custom builder exposes.
-- `.to_tagged()` re-tags a semantic-model query result so the new expr is itself a builder; a
-  fitted-pipeline / custom expr is already tagged, so it's often unnecessary.
+- `<method>(<params>)` is the recovered object's **own API**: `.predict(<data>)` /
+  `.transform(<data>)` for a fitted pipeline, or whatever a custom builder exposes.
 - Inspect a builder entry's type and metadata with `xorq catalog show <entry>` (the read-only
   inspection vocabulary is the **`catalog-explore`** skill).
 
 To **persist** a re-parameterized builder as its own `expr_builder` entry, use **B** — `catalog compose`
-always records a `composed` entry (see **`composer`**) even when its `-c` ends in `.to_tagged()` (the
+always records a `composed` entry (see **`composer`**) even when its `-c` returns a tagged expr (the
 compose wrapper is outermost). The builder stays recoverable under that wrapper via `.ls.builder`, but
 the entry kind is `composed`, not `expr_builder`.
 
@@ -57,16 +47,19 @@ When the builder isn't catalogued yet, mint it with **BUILD-ADD**. The only new 
 [reference.md](../_shared/reference.md)):
 
 ```python
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["xorq"]     # plus the builder's package: "scikit-learn", your plugin
+# ///
 # build_builder.py — bind the result expression to `expr`
 import xorq.api as xo
 # construct the builder over a source (a deferred read, or a catalogued expr), then:
 expr = <builder-result>
-#   semantic model : model.query(dimensions=(…,), measures=(…,)).to_tagged()
 #   fitted pipeline: fitted.predict(<data>)            # already builder-tagged
 #   custom         : base.tag("<tag>", **metadata)     # needs a registered handler (C)
 ```
 
-`xorq build build_builder.py --builds-dir builds_builder …` then `catalog add … -a <alias>` →
+`xorq uv build --pep723 build_builder.py --builds-dir builds_builder …` then `catalog add … -a <alias>` →
 **kind: `expr_builder`**.
 
 ## C. Author a custom TagHandler (the extension layer)
@@ -106,7 +99,7 @@ run in their own, often isolated, env), **register it as an entry point** in the
 my_plugin = "my_package.my_handlers:handler"
 ```
 
-Built-in handlers (the ML `FittedPipeline`) and entry-point handlers (e.g. boring-semantic-layer's) are
+Built-in handlers (the ML `FittedPipeline`) and entry-point handlers (from any installed package) are
 discovered automatically in every process.
 
 ## Verify

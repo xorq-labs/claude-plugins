@@ -10,8 +10,8 @@
     {
       "name": "xorq",
       "source": "./xorq",
-      "description": "Build, version, and run composable data expressions with xorq",
-      "version": "0.2.0",
+      "description": "Build, version, run and maintain composable data expressions with Xorq",
+      "version": "0.3.0",
       "author": {
         "name": "xorq-labs"
       },

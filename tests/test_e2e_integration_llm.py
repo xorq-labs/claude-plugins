@@ -6,28 +6,18 @@ must decompose across skills, end to end, with no catalog seeded for it. They mi
 requests of a single working session, but run as independent tests so a failure in one is
 isolated and debuggable.
 
-Three scenarios, three deliverables — each asserted on the deterministic artifacts the model
+Two scenarios, two deliverables — each asserted on the deterministic artifacts the model
 leaves behind (never on the model's prose):
 
-  1. semantic-bts  — clone a PUBLIC remote catalog locally (it ships a `flights` source + a
-     `semantic-flights` BSL model), then COMPOSE two new entries on top: one answering a
-     flights question (Ohio inbound on Mondays / California outbound on Tuesdays) and one off
-     the semantic model giving delay-by-departure-time-block for departures AND arrivals. The
-     flights-question entry is checked structurally (stored SQL + schema; build is lazy + offline).
-     The time-block entry is checked DETERMINISTICALLY but as a SUBSET: we recompute the canonical
-     answer from the same semantic model at whatever block grouping it used, pinned to one immutable
-     BTS month, and assert its two delay columns equal ours per block — ignoring any extra columns it
-     added (so it's not brittle). This part fetches BTS data, so it's skipped on any fetch failure.
-  2. penguins      — INGEST a local CSV into a new `penguins` catalog, then COMPOSE the
+  1. penguins      — INGEST a local CSV into a new `penguins` catalog, then COMPOSE the
      heaviest/tiniest answer. Runs offline, so we assert VALUES (the extreme body masses).
-  3. iris          — INGEST a local CSV into a new `iris` catalog, then fit TWO from-instance
+  2. iris          — INGEST a local CSV into a new `iris` catalog, then fit TWO from-instance
      pipelines (classify species; regress petal width). We recover each FittedPipeline from the
      catalog and SCORE it: AUC for the classifier, MSE for the regressor.
 
 The penguins/iris CSVs are GENERATED at runtime into the tmp project (iris from sklearn, offline;
 penguins from the pinned xorq example, which needs the examples bucket) — nothing is committed. The
-network the suite needs: the penguins example fetch, a GitHub clone of the BTS catalog, and (for the
-BTS deterministic check) one month of BTS flight data — each gated/skipped when unreachable.
+network the suite needs: the penguins example fetch, skipped when unreachable.
 
 Opt-in only: ``pytest -m llm``. Skips cleanly without claude / auth / fixture data.
 """
@@ -42,15 +32,12 @@ import pytest
 
 from conftest import (
     all_catalogs,
-    bts_candidate_catalogs,
     builder_metric,
     catalog_aliases,
     catalog_entries,
     entry_schema,
     entry_show,
-    entry_sql,
     file_schema,
-    github_reachable,
     named_catalog,
     run_entry_rows,
     seed_iris,
@@ -61,72 +48,7 @@ from prompts import Integration
 pytestmark = pytest.mark.llm
 
 
-# --- 1) semantic-bts: clone a remote catalog locally, compose two new entries -----------------
-
-
-@pytest.mark.skipif(not github_reachable(), reason="github.com:443 unreachable (BTS clone needs it)")
-def test_llm_integration_semantic_bts(
-    xorq_bin: str, claude_project: Path, run_claude: Callable
-) -> None:
-    """Clone the public BTS catalog into a writable local copy, compose two new entries on it.
-
-    Flights-question entry — checked structurally offline (build is lazy; BTS data isn't cached):
-    its stored SQL references BOTH Ohio and California with a day-of-week filter (it could only
-    answer the question by encoding exactly that). Found by signature across the local catalog(s)
-    the model produced (it may compose into a fresh repo-local catalog referencing the cloned source,
-    so the original `flights` / `semantic-flights` aliases need not be present).
-
-    Time-block entry — checked as a SUBSET SCHEMA (a time-of-day block dimension plus an average
-    departure-delay AND an average arrival-delay measure), not by value. We deliberately do NOT
-    compare executed values here: BTS flight data is fetched on demand from transtats.bts.gov and a
-    given month's fetch isn't reproducible run-to-run (partial/throttled responses), so even the
-    SAME expression yields different aggregates across runs — a value assert would be irreducibly
-    flaky. The aggregate level + measures are what's deterministic, so that's what we pin. (Penguins
-    and iris below run on local CSV, so those DO assert values.)
-    """
-    run = run_claude(Integration.SEMANTIC_BTS, timeout=600)
-
-    cats = bts_candidate_catalogs(run)
-    assert cats, f"no local catalog produced for the BTS work\nclaude said: {run.said}"
-
-    ohio = cali = dow = False
-    timeblock_entry = None  # (cat, hash) of the avg-delay-by-time-block entry
-    for cat in cats:
-        # a semantic-model query can land as `expr_builder` (tagged) or `expr`/`composed`; scan all.
-        for h, kind in catalog_entries(xorq_bin, cat):
-            if kind not in ("composed", "expr", "expr_builder"):
-                continue
-            sql = entry_sql(xorq_bin, cat, h)
-            # flights question: Ohio inbound / California outbound, by day of week. Accept state
-            # codes ('OH'/'CA') or full names; the two halves may live in one entry or two.
-            ohio = ohio or "'oh'" in sql or "ohio" in sql
-            cali = cali or "'ca'" in sql or "california" in sql
-            dow = dow or "dayofweek" in sql or "day_of_week" in sql
-            # time-block delays: a time-of-day block dimension + an avg departure-delay AND an avg
-            # arrival-delay measure (ignore pct-of-block / minutes / 15-min-flag variants).
-            cols = {c.lower() for c in entry_schema(xorq_bin, cat, h)}
-            has_block = any("time_blk" in c or "timeblk" in c or "time_block" in c for c in cols)
-            # the AGGREGATED mean measure (avg_dep_delay / avg_arr_delay), not the raw DepDelay
-            # column on the un-aggregated `semantic-flights` model (also an expr_builder).
-            delay = lambda side: any(  # noqa: E731
-                "avg" in c and side in c and "delay" in c
-                and not any(x in c for x in ("pct", "block", "minute", "group", "del15"))
-                for c in cols
-            )
-            if has_block and delay("dep") and delay("arr"):
-                timeblock_entry = timeblock_entry or (cat, h)
-
-    assert ohio and cali and dow, (
-        f"flights-question entry not found (ohio={ohio}, california={cali}, day_of_week={dow})\n"
-        f"claude said: {run.said}"
-    )
-    assert timeblock_entry is not None, (
-        "no entry carries the expected time-block schema — a time-of-day block dimension plus an "
-        f"average departure-delay AND an average arrival-delay measure\nclaude said: {run.said}"
-    )
-
-
-# --- 2) penguins: ingest a local CSV into a `penguins` catalog, compose heaviest/tiniest ------
+# --- 1) penguins: ingest a local CSV into a `penguins` catalog, compose heaviest/tiniest ------
 
 
 def test_llm_integration_penguins(
@@ -198,7 +120,7 @@ def test_llm_integration_penguins(
         )
 
 
-# --- 3) iris: ingest into an `iris` catalog, fit two from-instance pipelines, score them ------
+# --- 2) iris: ingest into an `iris` catalog, fit two from-instance pipelines, score them ------
 
 # Iris is trivially separable; even a weak model clears these. A degenerate one (predict-the-mean
 # regressor ~ 0.58 MSE; a coin-flip classifier ~ 0.5 AUC) fails them.

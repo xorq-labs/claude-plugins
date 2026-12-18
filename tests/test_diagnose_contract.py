@@ -10,12 +10,12 @@ Pins what xorq/skills/diagnose/SKILL.md claims, so doc drift is caught:
     (no collector): first run-cached -> no cache.hit, second -> cache.hit;
     a miss emits TWO cache.miss events (parent + cache.put child), so hits
     are what you count
-  - cache files land at <HOME>/.cache/xorq/parquet/letsql_cache-*.parquet,
+  - cache files land at <HOME>/.cache/xorq/parquet/xorq_cache-*.parquet,
     `--ttl` switches the key to the snapshot strategy, and deleting the
     parquet file invalidates (next run is a miss again)
 
 Uses the hermetic `xorq` fixture (temp HOME) so run logs and cache dirs are
-per-test. Verified against xorq 0.3.29.
+per-test. Verified against xorq 0.5.3.
 """
 
 from __future__ import annotations
@@ -92,13 +92,12 @@ def test_run_writes_run_log_with_phases(xorq, tmp_path: Path) -> None:
 
 
 def test_failed_run_finalizes_meta_with_error(xorq, tmp_path: Path) -> None:
-    csv = tmp_path / "vanishing.csv"
-    csv.write_text((DATA / "customers.csv").read_text())
+    # A cast that can't succeed builds fine and fails at execution. (Deleting a local input no
+    # longer fails a run: reads are bundled into the build, see test_missing_input_is_empty.)
     build = _build(
         xorq, tmp_path,
-        f"import xorq.api as xo\nexpr = xo.deferred_read_csv({str(csv)!r})\n",
+        'import xorq.api as xo\nt = xo.memtable({"s": ["abc"]})\nexpr = t.mutate(i=t.s.cast("int64"))\n',
     )
-    csv.unlink()  # make execution fail after a successful build
 
     r = xorq.run("run", str(build), "-o", "-", "-f", "json", "--limit", "2")
     assert r.code != 0
@@ -152,7 +151,7 @@ def test_cache_files_ttl_key_and_invalidation(xorq, tmp_path: Path) -> None:
 
     r = xorq.run("run-cached", str(build), "-o", str(out))
     assert r.code == 0, r.output
-    cached = list((cache_dir / "parquet").glob("letsql_cache-*.parquet"))
+    cached = list((cache_dir / "parquet").glob("xorq_cache-*.parquet"))
     assert len(cached) == 1
     assert "snapshot" not in cached[0].name  # default: modification-time keys
 
@@ -161,7 +160,7 @@ def test_cache_files_ttl_key_and_invalidation(xorq, tmp_path: Path) -> None:
     assert r.code == 0, r.output
     assert any(
         "snapshot" in p.name
-        for p in (cache_dir / "parquet").glob("letsql_cache-*.parquet")
+        for p in (cache_dir / "parquet").glob("xorq_cache-*.parquet")
     )
 
     # no `xorq cache` subcommand: invalidation = delete the parquet file
@@ -169,3 +168,22 @@ def test_cache_files_ttl_key_and_invalidation(xorq, tmp_path: Path) -> None:
     r = xorq.run("run-cached", str(build), "-o", str(out), env=CONSOLE_FALLBACK)
     assert r.code == 0, r.output
     assert _cache_misses(r.output) == 2 and _cache_hits(r.output) == 0
+
+
+def test_missing_input_is_empty_not_error(xorq, tmp_path: Path) -> None:
+    """Essentials pitfall pin: if a local read's file AND the build's bundled copy are both gone,
+    `run` prints no rows and exits 0 (0.5.3). When this starts failing loudly, drop the pitfall."""
+    csv = tmp_path / "vanishing.csv"
+    csv.write_text((DATA / "customers.csv").read_text())
+    build = _build(
+        xorq, tmp_path,
+        f"import xorq.api as xo\nexpr = xo.deferred_read_csv({str(csv)!r})\n",
+    )
+    csv.unlink()
+    bundled_reads = list((build / "reads").glob("*"))
+    assert bundled_reads, "local reads are no longer bundled under reads/ (ingest skill says they are)"
+    for bundled in bundled_reads:
+        bundled.unlink()
+    r = xorq.run("run", str(build), "-o", "-", "-f", "csv")
+    assert r.code == 0, r.output
+    assert len(r.stdout.strip().splitlines()) <= 1  # header at most

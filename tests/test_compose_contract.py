@@ -8,15 +8,15 @@ Pins:
                         "Composed from"
   - §B transforms    -> an expression over `xo.table(...)` catalogs as `unbound_expr` and
                         applies via `compose <src> <transform>`
-  - transform rule   -> a data-bearing (`source`) entry passed as a transform is silently
-                        accepted and contributes nothing (the pitfall the skill warns about)
+  - transform rule   -> a `source` entry passed as a transform is refused (*has no
+                        UnboundTable*); the base repeated as its own transform is a no-op
   - schema rule      -> a transform whose `schema_in` isn't covered by the source fails,
                         naming the offending column
   - `--dry-run`      -> previews without cataloguing (claim: compose otherwise ALWAYS catalogs)
 
 Source data is tests/data/customers.csv. `catalog add` builds a wheel of this project, so tests
 run from the repo root in a wheel-buildable env; row checks use `--use-this-venv` (offline).
-Verified against xorq 0.3.29.
+Verified against xorq 0.5.3.
 """
 
 from __future__ import annotations
@@ -116,11 +116,22 @@ def test_transform_entry_applies_to_compatible_source(xorq_bin: str, compose_cat
     assert rows and all(row["age"] >= 18 for row in rows), rows
 
 
-def test_data_bearing_transform_is_silently_accepted(xorq_bin: str, compose_cat: Path) -> None:
-    """Pitfall: transforms must be `unbound_expr` — but the CLI does NOT reject a data-bearing
-    (`source`) entry passed as a transform: it composes silently and the result is the source
-    unchanged. This pins the SILENCE (the reason the skill must warn); if xorq starts rejecting
-    it, the pitfall wording should flip to "rejected"."""
+def test_source_entry_as_transform_is_refused(xorq_bin: str, compose_cat: Path, tmp_path: Path) -> None:
+    """Pitfall: transforms must be `unbound_expr`. A different `source` entry passed as a
+    transform is refused with *has no UnboundTable* and catalogs nothing."""
+    txn = REPO / "tests" / "data" / "transactions.csv"
+    _build_add(xorq_bin, tmp_path, compose_cat, "txn",
+               f"import xorq.api as xo\nexpr = xo.deferred_read_csv({str(txn)!r})\n", "transactions")
+    r = _run(xorq_bin, "catalog", "-p", compose_cat, "compose", "customers", "transactions",
+             "-a", "bad-transform")
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "has no UnboundTable" in r.stdout + r.stderr
+    assert "bad-transform" not in _run(xorq_bin, "catalog", "-p", compose_cat, "list-aliases").stdout
+
+
+def test_base_repeated_as_transform_is_a_noop(xorq_bin: str, compose_cat: Path) -> None:
+    """The one exception the skill names: the base entry repeated as its own transform is
+    accepted and the result is the source unchanged."""
     r = _run(xorq_bin, "catalog", "-p", compose_cat, "compose", "customers", "customers",
              "-a", "noop-transform")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -157,3 +168,44 @@ def test_dry_run_previews_without_cataloguing(xorq_bin: str, compose_cat: Path) 
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert _kinds(xorq_bin, compose_cat) == before, "dry-run must not add an entry"
+
+
+def test_join_and_union_catalog_expr_entries(xorq_bin: str, compose_cat: Path) -> None:
+    """§C: `catalog join` / `catalog union` build and catalog an `expr` entry in one step (no
+    build script). Their `composed_from` does not name their own inputs: it only carries what a
+    composed input was itself composed from (here `customers`, via `by-state`), so the skills
+    point at `lineage` for their provenance."""
+    c = ("catalog", "-p", compose_cat)
+    # reproducible wheels, as in _build_add: join composes the entries' bundles
+    r = _run(xorq_bin, *c, "compose", "customers", "-c",
+             "source.group_by('state').agg(n=source.customer_id.count())", "-a", "by-state",
+             env={"SOURCE_DATE_EPOCH": "0"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = _run(xorq_bin, *c, "join", "customers", "by-state", "--on", "state", "--how", "left",
+             "-a", "customers-with-n", env={"SOURCE_DATE_EPOCH": "0"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    rows = _run(xorq_bin, *c, "run", "customers-with-n", "--use-this-venv",
+                "-o", "-", "-f", "json", "--limit", "3").stdout
+    got = [json.loads(l) for l in rows.splitlines() if l.strip().startswith("{")]
+    assert got and "n" in got[0] and "age" in got[0], got
+
+    r = _run(xorq_bin, *c, "union", "customers", "customers", "-a", "doubled", env={"SOURCE_DATE_EPOCH": "0"})
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    meta = lambda a: json.loads(_run(xorq_bin, *c, "show", a, "--json").stdout)["expr_metadata"]
+    assert meta("customers-with-n")["kind"] == "expr" and meta("doubled")["kind"] == "expr"
+    joined_from = {e["alias"] for e in meta("customers-with-n").get("composed_from") or []}
+    assert "by-state" not in joined_from, joined_from
+    assert meta("by-state")["composed_from"][0]["alias"] == "customers"
+
+
+def test_cache_in_code_needs_deferred_columns(xorq_bin: str, compose_cat: Path) -> None:
+    """Pitfall: after `.cache()` inside `-c`, `source.<col>` belongs to the uncached relation;
+    `xo._.<col>` works."""
+    c = ("catalog", "-p", compose_cat, "compose", "customers")
+    bad = _run(xorq_bin, *c, "-c", "source.cache().group_by('state').agg(n=source.customer_id.count())",
+               "-a", "bad-cache")
+    assert bad.returncode != 0 and "another relation" in bad.stdout + bad.stderr
+    good = _run(xorq_bin, *c, "-c", "source.cache().group_by('state').agg(n=xo._.customer_id.count())",
+                "-a", "good-cache")
+    assert good.returncode == 0, good.stdout + good.stderr

@@ -14,7 +14,7 @@ Pins:
   - essentials pitfall -> `-c` is sandboxed: no imports, no builtins, no dunders
 
 Source data is tests/data/customers.csv; row checks use `--use-this-venv` (offline).
-Verified against xorq 0.3.29.
+Verified against xorq 0.5.3.
 """
 
 from __future__ import annotations
@@ -102,3 +102,22 @@ def test_c_namespace_is_sandboxed(xorq_bin: str, explore_cat: tuple) -> None:
         r = _run(xorq_bin, "catalog", "-p", cat, "run", alias, "--use-this-venv",
                  "-c", code, "-o", "-", "-f", "json", "--limit", "1")
         assert r.returncode != 0, f"sandbox should reject {code!r}\n{r.stdout}"
+
+
+def test_lineage_and_check_sources_on_a_bundled_read(xorq_bin: str, explore_cat: tuple) -> None:
+    """Explore §3: `lineage` draws the tree (text and mermaid); `check-sources` on a local-file
+    entry reports `no external sources` (the read is bundled) and exits 0."""
+    cat, _, alias = explore_cat
+    r = _run(xorq_bin, "catalog", "-p", cat, "lineage", alias)
+    assert r.returncode == 0 and "Read" in r.stdout, r.stdout + r.stderr
+    r = _run(xorq_bin, "catalog", "-p", cat, "lineage", alias, "-f", "mermaid")
+    assert r.returncode == 0 and r.stdout.startswith("flowchart TD"), r.stdout
+    r = _run(xorq_bin, "catalog", "-p", cat, "check-sources", alias)
+    assert r.returncode == 0 and "no external sources" in r.stdout, r.stdout + r.stderr
+
+
+def test_show_json_carries_sql(xorq_bin: str, explore_cat: tuple) -> None:
+    """Explore pitfall: `show --json` carries the SQL each engine is sent (`sql_queries`)."""
+    cat, _, alias = explore_cat
+    meta = json.loads(_run(xorq_bin, "catalog", "-p", cat, "show", alias, "--json").stdout)
+    assert meta["expr_metadata"]["sql_queries"], meta

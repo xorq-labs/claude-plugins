@@ -6,9 +6,7 @@ CLAUDE.md injected, driven by short user-voice prompts (tests/prompts.py). Setup
 ingest); the model's job is to build / round-trip an ExprBuilder, and the assertions run the
 artifact it produced.
 
-Four builder instances, one machinery:
-  - semantic model            -> spend by category                (expr_builder)
-  - semantic model + join_one -> spend by customer tier           (expr_builder, table-prefixed)
+Two builder instances, one machinery:
   - fitted pipeline           -> train dev / recover / score prod  (expr_builder; FittedPipeline)
   - custom TagHandler         -> first-3 / recover / last-3 chars  (in-process round-trip)
 
@@ -36,7 +34,6 @@ import pytest
 from conftest import (
     DATA,
     assert_entry_runs,
-    assert_grouped,
     builder_entries,
     entries_by_kind,
     run_entry_rows,
@@ -46,34 +43,6 @@ from conftest import (
 from prompts import Builder
 
 pytestmark = pytest.mark.llm
-
-
-def test_llm_builder_category_spend(xorq_bin: str, claude_project: Path, run_claude: Callable) -> None:
-    """Semantic model on transactions -> total spend per category (an expr_builder entry)."""
-    seed_catalog_sources(xorq_bin, claude_project, ["transactions"])
-    run = run_claude(Builder.CATEGORY_SPEND)
-    expected = (
-        pd.read_csv(DATA / "transactions.csv")
-        .groupby("category").amount.sum().round(2).to_dict()
-    )
-    assert_entry_runs(
-        xorq_bin, run, lambda rows: assert_grouped(rows, expected), kinds=("expr_builder",)
-    )
-
-
-def test_llm_builder_spend_by_tier_join(xorq_bin: str, claude_project: Path, run_claude: Callable) -> None:
-    """Semantic model with join_one (each transaction -> its one customer) -> spend per tier."""
-    seed_catalog_sources(xorq_bin, claude_project, ["transactions", "customers"])
-    run = run_claude(Builder.SPEND_BY_TIER)
-    txn = pd.read_csv(DATA / "transactions.csv")
-    cust = pd.read_csv(DATA / "customers.csv")
-    expected = (
-        txn.merge(cust[["customer_id", "tier"]], on="customer_id")
-        .groupby("tier").amount.sum().round(2).to_dict()
-    )
-    assert_entry_runs(
-        xorq_bin, run, lambda rows: assert_grouped(rows, expected), kinds=("expr_builder",)
-    )
 
 
 def _prediction_columns(row: dict) -> list:

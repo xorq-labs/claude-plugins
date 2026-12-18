@@ -2,6 +2,16 @@
 
 Background the [essentials](essentials.md) doesn't carry. Read this only when a task needs the detail.
 
+## Contents
+
+- Catalog targeting flags
+- The ambient default — when no `-p`/`-n` is given
+- Onboarding (interactive) — adopt an existing catalog, or create one
+- Catalog locations
+- Building expressions — the lightest-tool ladder
+- Introspection
+- Environment variables
+
 ## Catalog targeting flags
 
 `-n` / `-p` / `-u` / `-r` are **global flags on the `xorq catalog` group** — they go **before** the
@@ -57,9 +67,10 @@ now — but we recommend creating your own for your data.* Ask one `AskUserQuest
 
 - **"Create a named catalog for your data?"** (recommended) — if yes, pick a name (suggest the repo
   name) and `xorq catalog -n <name> init`, then carry it per command with `XORQ_DEFAULT_CATALOG=<name>`
-  (or `-n <name>`). If they'd rather not have a global named catalog, create it **repo-local** instead:
-  `xorq catalog -p ./<name> init`, then pass `-p ./<name>` per command (keeps the data with the
-  project, out of `~/.local/share`). If no catalog at all, use the built-in `default`.
+  (or `-n <name>`). If they'd rather not have a global named catalog, create it **in the project** instead
+  (in a git repo as a submodule attached from the ledger's remote, `xorq catalog -u <ledger-url> -r .`,
+  then `-p .xorq/catalogs/<repo-name>`; the `ledger` skill), or `xorq catalog -p ./<name> init` outside one (keeps the data with the
+  project, out of `~/.local/share`).
 
 A named catalog's default is **session-only** via `XORQ_DEFAULT_CATALOG=<name>` per command — never
 persist with `xorq catalog default --set` (machine-global, leaks into every other shell/project/CI);
@@ -80,9 +91,13 @@ adopt the existing catalog if one is present, else create a named one — `xorq 
 Every entry bottoms out in **BUILD-ADD** (see essentials). Construct the expression with the lightest tool
 that works, and climb only as the task demands:
 
-1. **CLI inline** *(prefer)* — `xorq catalog compose <src> -c "source.filter(…)"`, or an `ingest`
-   `deferred_read_*` one-liner. No script; the CLI builds **and** catalogs.
-2. **`expr.*` helpers** *(a small build script):* `expr.cache()` (memoize), `expr.into_backend(con)`
+1. **CLI inline** *(prefer)* — `xorq catalog compose <src> -c "source.filter(…)"`,
+   `xorq catalog join <l> <r> --on <k>`, `xorq catalog union <a> <b>`, or an `ingest`
+   `deferred_read_*` one-liner. No script for compose / join / union; the CLI builds **and** catalogs.
+2. **`expr.*` helpers** *(a small PEP 723 build script; load catalogued inputs with
+   `cat.load("<alias>")` so the entry records them in `composed_from`, and put two local inputs on one
+   connection; see the `conventions` skill's
+   [build-scripts reference](../conventions/reference/build-scripts.md)):* `expr.cache()` (memoize), `expr.into_backend(con)`
    (cross-engine), `expr.sql("…")` (raw SQL), `expr.pipe(fn)` (apply a Python transform);
    `expr.unbind()` generalizes a bound expr into a reusable **`unbound_expr`** transform (the on-ramp
    back to `compose`).
